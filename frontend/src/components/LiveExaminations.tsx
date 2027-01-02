@@ -141,7 +141,9 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
   const visibleRoster = filteredRoster.slice(page * pageSize, (page + 1) * pageSize)
   const loading = offeringsLoading || detailsLoading || marksLoading
   const readyImportCount = importRows.filter(row => row.studentId !== null && row.score !== null && !row.issue && !row.imported).length
-  const invalidImportCount = importRows.filter(row => row.issue && !row.imported).length
+  const duplicateImportCount = importRows.filter(row => row.issue?.toLowerCase().includes('duplicate') && !row.imported).length
+  const invalidImportCount = importRows.filter(row => row.issue && !row.imported
+    && !row.issue.toLowerCase().includes('duplicate')).length
 
   const openRecordDialog = (student: ApiAssignedStudent) => {
     const existing = marksByStudentId.get(student.id)
@@ -214,7 +216,6 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
         throw new Error('The CSV must include Student number and Score columns.')
       }
       const rosterByNumber = new Map(roster.map(student => [student.studentNumber.trim().toLowerCase(), student]))
-      const editableIds = new Set(editableRoster.map(student => student.id))
       const numberCounts = new Map<string, number>()
       parsedRows.forEach(record => {
         const studentNumber = String(record.studentnumber ?? '').trim().toLowerCase()
@@ -224,13 +225,14 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
         const studentNumber = String(record.studentnumber ?? '').trim()
         const normalizedNumber = studentNumber.toLowerCase()
         const student = rosterByNumber.get(normalizedNumber)
+        const existingMark = student ? marksByStudentId.get(student.id) : undefined
         const rawScore = String(record.score ?? '').trim()
         const numericScore = rawScore ? Number(rawScore) : Number.NaN
         let issue: string | null = null
         if (!studentNumber) issue = 'Student number is required.'
-        else if ((numberCounts.get(normalizedNumber) ?? 0) > 1) issue = 'Student number appears more than once in the file.'
+        else if ((numberCounts.get(normalizedNumber) ?? 0) > 1) issue = 'Duplicate: student number appears more than once in the file.'
         else if (!student) issue = 'Student is not in this assigned course roster.'
-        else if (!editableIds.has(student.id)) issue = 'Only unentered or draft marks can be imported.'
+        else if (existingMark) issue = `Duplicate: an existing ${existingMark.status.toLowerCase()} mark will be preserved.`
         else if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > selectedComponent.maximumScore) {
           issue = `Score must be from 0 to ${selectedComponent.maximumScore}.`
         }
@@ -258,13 +260,20 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
     setImportMessage('')
     setImportProgress({ percentage: 0, label: 'Importing marks', detail: `0 of ${validRows.length} valid rows processed` })
     let imported = 0
+    let skipped = 0
     const failures: string[] = []
     const importedRowNumbers = new Set<number>()
+    const skippedRows = new Map<number, string>()
     for (const [index, row] of validRows.entries()) {
       try {
-        await admissionsApi.recordLecturerAssessmentMark(componentId, row.studentId, row.score)
-        imported += 1
-        importedRowNumbers.add(row.rowNumber)
+        const result = await admissionsApi.importLecturerAssessmentMark(componentId, row.studentId, row.score)
+        if (result.imported) {
+          imported += 1
+          importedRowNumbers.add(row.rowNumber)
+        } else {
+          skipped += 1
+          skippedRows.set(row.rowNumber, `Duplicate skipped: ${result.reason ?? 'an existing mark was preserved.'}`)
+        }
       } catch (reason) {
         failures.push(`Row ${row.rowNumber} (${row.studentNumber}): ${reason instanceof Error ? reason.message : 'Mark was rejected.'}`)
       }
@@ -277,12 +286,19 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
     if (importedRowNumbers.size) {
       setImportRows(rows => rows.map(row => importedRowNumbers.has(row.rowNumber) ? { ...row, imported: true } : row))
     }
-    const skipped = importRows.filter(row => row.issue && !row.imported).length
+    if (skippedRows.size) {
+      setImportRows(rows => rows.map(row => skippedRows.has(row.rowNumber)
+        ? { ...row, issue: skippedRows.get(row.rowNumber) ?? 'Duplicate skipped.' }
+        : row))
+    }
+    const alreadySkipped = importRows.filter(row => row.issue?.toLowerCase().includes('duplicate') && !row.imported).length
+    const invalidSkipped = importRows.filter(row => row.issue && !row.issue.toLowerCase().includes('duplicate') && !row.imported).length
     if (imported > 0) setRefreshKey(value => value + 1)
-    if (failures.length || skipped) {
-      const summary = `${imported} imported, ${skipped} invalid rows skipped, ${failures.length} failed.`
+    if (failures.length || skipped || alreadySkipped || invalidSkipped) {
+      const summary = `${imported} imported, ${skipped + alreadySkipped} duplicates skipped, ${invalidSkipped} invalid rows skipped, ${failures.length} failed.`
       setImportMessage([summary, ...failures.slice(0, 3)].join(' '))
-      toast.error(summary)
+      if (failures.length) toast.error(summary)
+      else toast.success(summary)
     } else {
       toast.success(`${imported} mark${imported === 1 ? '' : 's'} imported successfully.`)
       setImportDialogOpen(false)
@@ -478,7 +494,7 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
       {importMessage && <p className="settings-form-message settings-form-error" role="alert">{importMessage}</p>}
       {importRows.length > 0 && <>
         <p className="settings-footnote">
-          {readyImportCount} ready · {invalidImportCount} invalid · {importRows.filter(row => row.imported).length} imported
+          {readyImportCount} ready · {duplicateImportCount} duplicates skipped · {invalidImportCount} invalid · {importRows.filter(row => row.imported).length} imported
         </p>
         <div className="table-responsive assessment-marks-import-preview">
           <table className="data-table live-data-table">

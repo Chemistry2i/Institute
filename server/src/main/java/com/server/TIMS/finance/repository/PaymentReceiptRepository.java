@@ -9,6 +9,7 @@ public interface PaymentReceiptRepository extends JpaRepository<PaymentReceipt,U
  }
  Optional<PaymentReceipt> findByInstitutionIdAndIdempotencyKey(UUID institutionId,String key);
  Optional<PaymentReceipt> findByInstitutionIdAndPaymentReference(UUID institutionId,String reference);
+ Optional<PaymentReceipt> findByInstitutionIdAndPaymentReferenceIgnoreCase(UUID institutionId,String reference);
  Optional<PaymentReceipt> findByIdAndInstitutionId(UUID id,UUID institutionId);
  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select payment from PaymentReceipt payment where payment.id=:id and payment.institutionId=:institutionId")
  Optional<PaymentReceipt> findByIdAndInstitutionIdForUpdate(@Param("id") UUID id,@Param("institutionId") UUID institutionId);

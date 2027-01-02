@@ -183,7 +183,7 @@ function CampusPage({ campuses, units, programmes, loading, onChanged }: {
       ...(location ? { location } : {}),
       active: optionalActive(record),
     }
-  }, (payload) => admissionsApi.createCampus(payload), onProgress)
+  }, (payload) => admissionsApi.createCampus(payload), onProgress, (payload) => payload.code)
   const editCampus = (campus: ApiCampus) => {
     setEditingCampus(campus)
     setError('')
@@ -358,7 +358,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       academicYear: requiredText(record, 'academicYear', 'Academic year'),
       items,
     }
-  }, (payload) => admissionsApi.createCurriculum(payload), onProgress)
+  }, (payload) => admissionsApi.createCurriculum(payload), onProgress, (payload) => payload.code)
   return <>
     <AcademicListToolbar
       label="Curricula"
@@ -531,7 +531,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       effectiveFrom: requiredText(record, 'effectiveFrom', 'Effective from date'),
       bands,
     }
-  }, (payload) => admissionsApi.createGradingScale(payload), onProgress)
+  }, (payload) => admissionsApi.createGradingScale(payload), onProgress, (payload) => payload.code)
   return <>
     <div className="staff-directory-controls admissions-workflow-toolbar">
       <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search name, code, award level, or scale type" ariaLabel="Search grading scales" />

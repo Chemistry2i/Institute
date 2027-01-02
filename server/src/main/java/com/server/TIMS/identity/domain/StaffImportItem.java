@@ -114,6 +114,12 @@ public class StaffImportItem extends InstitutionScopedEntity {
         errorMessage = error;
     }
 
+    public void skip(String reason) {
+        status = StaffImportItemStatus.SKIPPED;
+        errorMessage = reason;
+        staffAccountId = null;
+    }
+
     public void fail(String error) {
         status = StaffImportItemStatus.FAILED;
         errorMessage = error;

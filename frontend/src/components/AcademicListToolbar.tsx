@@ -14,11 +14,18 @@ export type AcademicExportColumn<T> = {
 }
 
 export class AcademicImportError extends Error {
-  constructor(message: string, readonly importedCount: number) {
+  constructor(
+    message: string,
+    readonly importedCount: number,
+    readonly skippedCount: number,
+    readonly skippedReasons: string[],
+  ) {
     super(message)
     this.name = 'AcademicImportError'
   }
 }
+
+export type AcademicImportResult = { importedCount: number; skippedCount: number; skippedReasons: string[] }
 
 export function importAcademicRecords<T>(
   rows: readonly unknown[],
@@ -26,6 +33,7 @@ export function importAcademicRecords<T>(
   parseRow: (record: Record<string, unknown>) => T,
   create: (payload: T) => Promise<unknown>,
   onProgress?: (progress: ImportProgress) => void,
+  duplicateKey?: (payload: T) => string,
 ) {
   onProgress?.({ percentage: 0, label: 'Validating records', detail: `${rows.length} record(s) found` })
   if (rows.length === 0) throw new Error('The import file does not contain any records.')
@@ -43,25 +51,50 @@ export function importAcademicRecords<T>(
 
   return (async () => {
     let importedCount = 0
-    onProgress?.({ percentage: 0, label: 'Creating records', detail: `0 of ${payloads.length} records created` })
+    let skippedCount = 0
+    let processedCount = 0
+    const seenKeys = new Set<string>()
+    const skippedReasons: string[] = []
+    onProgress?.({ percentage: 0, label: 'Creating records', detail: `0 of ${payloads.length} records processed` })
     for (const [index, payload] of payloads.entries()) {
+      const key = duplicateKey ? duplicateKey(payload).trim().toLowerCase() : ''
+      if (key && seenKeys.has(key)) {
+        skippedCount += 1
+        skippedReasons.push(`Record ${index + 1}: duplicate key "${key}" in this file`)
+        processedCount += 1
+        onProgress?.({
+          percentage: (processedCount / payloads.length) * 100,
+          label: 'Creating records',
+          detail: `${processedCount} of ${payloads.length} records processed`,
+        })
+        continue
+      }
+      if (key) seenKeys.add(key)
       try {
         await create(payload)
         importedCount += 1
-        onProgress?.({
-          percentage: (importedCount / payloads.length) * 100,
-          label: 'Creating records',
-          detail: `${importedCount} of ${payloads.length} records created`,
-        })
       } catch (reason) {
         const detail = reason instanceof Error ? reason.message : 'The server rejected this record.'
-        throw new AcademicImportError(
-          `Imported ${importedCount} of ${payloads.length} ${entityLabel}. Record ${index + 1} failed: ${detail}`,
-          importedCount,
-        )
+        if (/already (?:in use|exists)|duplicate|unique constraint|already been created/i.test(detail)) {
+          skippedCount += 1
+          skippedReasons.push(`Record ${index + 1}: ${detail}`)
+        } else {
+          throw new AcademicImportError(
+            `Imported ${importedCount} of ${payloads.length} ${entityLabel}. Record ${index + 1} failed: ${detail}`,
+            importedCount,
+            skippedCount,
+            skippedReasons,
+          )
+        }
       }
+      processedCount += 1
+      onProgress?.({
+        percentage: (processedCount / payloads.length) * 100,
+        label: 'Creating records',
+        detail: `${processedCount} of ${payloads.length} records processed`,
+      })
     }
-    return importedCount
+    return { importedCount, skippedCount, skippedReasons }
   })()
 }
 
@@ -145,7 +178,7 @@ export function AcademicListToolbar<T>({
   columns: readonly AcademicExportColumn<T>[]
   filters: ReactNode
   createAction: ReactNode
-  onImport: (rows: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => Promise<number>
+  onImport: (rows: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => Promise<AcademicImportResult>
   onImported: () => void
 }) {
   const [importing, setImporting] = useState(false)
@@ -268,19 +301,24 @@ export function AcademicListToolbar<T>({
         return row
       })
       setImportProgress({ percentage: 20, label: 'Validating records', detail: `${rows.length} record(s) found` })
-      const count = await onImport(rows, (progress) => setImportProgress({
+      const result = await onImport(rows, (progress) => setImportProgress({
         ...progress,
         percentage: 20 + progress.percentage * 0.8,
       }))
-      onImported()
-      toast.success(`${count} ${label.toLowerCase()} imported.`)
+      if (result.importedCount > 0) onImported()
+      const duplicateDetails = result.skippedReasons.length ? ` ${result.skippedReasons.slice(0, 3).join(' · ')}` : ''
+      toast.success(`${result.importedCount} ${label.toLowerCase()} imported; ${result.skippedCount} duplicates skipped.${duplicateDetails}`)
       setImportModalOpen(false)
       setImportFile(null)
       setImportProgress(null)
     } catch (reason) {
       setImportProgress(null)
       if (reason instanceof AcademicImportError && reason.importedCount > 0) onImported()
-      toast.error(reason instanceof Error ? reason.message : `${label} could not be imported.`)
+      if (reason instanceof AcademicImportError && reason.skippedCount > 0) {
+        toast.error(`${reason.message} ${reason.skippedReasons.slice(0, 3).join(' · ')}`)
+      } else {
+        toast.error(reason instanceof Error ? reason.message : `${label} could not be imported.`)
+      }
     } finally {
       setImporting(false)
     }

@@ -12,7 +12,7 @@ public final class StudentImportDtos {
 
     public record BatchResponse(UUID id, String idempotencyKey, String sourceFileName, StudentImportStatus status,
                                 Instant createdAt, Instant completedAt, int totalRows, int validRows,
-                                int createdRows, int rejectedRows, int failedRows,
+                                int createdRows, int skippedRows, int rejectedRows, int failedRows,
                                 List<ItemResponse> items) {}
 
     public record ItemResponse(UUID id, int rowNumber, String studentNumber, String firstName, String lastName,

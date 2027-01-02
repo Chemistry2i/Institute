@@ -270,9 +270,9 @@ export function LiveStudentDirectory() {
       setImportHistory((current) => [result, ...current.filter((item) => item.id !== result.id)])
       if (result.createdRows) refresh()
       if (result.failedRows || result.rejectedRows) {
-        toast.error(`${result.createdRows} imported; ${result.rejectedRows + result.failedRows} row(s) need attention.`)
+        toast.error(`${result.createdRows} imported; ${result.skippedRows} duplicates skipped; ${result.rejectedRows + result.failedRows} row(s) need attention.`)
       } else {
-        toast.success(`${result.createdRows} students imported.`)
+        toast.success(`${result.createdRows} students imported; ${result.skippedRows} duplicates skipped.`)
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The student import could not be committed.')
@@ -607,12 +607,12 @@ export function LiveStudentDirectory() {
       {importPreview.status === 'PREVIEWED' && <Button type="button" disabled={!importPreview.validRows || importing} onClick={() => void commitImport()}>{importing ? 'Importing…' : `Import ${importPreview.validRows} valid students`}</Button>}
       {(importPreview.status === 'FAILED' || importPreview.status === 'PARTIALLY_IMPORTED') && importPreview.failedRows > 0 && <Button type="button" disabled={importing} onClick={() => void commitImport()}>{importing ? 'Retrying…' : `Retry ${importPreview.failedRows} failed rows`}</Button>}
     </>}>
-      <p role="status">{importPreview.createdRows} student records created; {importPreview.validRows} valid; {importPreview.rejectedRows} rejected; {importPreview.failedRows} failed.</p>
+      <p role="status">{importPreview.createdRows} student records created; {importPreview.skippedRows} duplicates skipped; {importPreview.rejectedRows} rejected; {importPreview.failedRows} failed.</p>
       <p>{importPreview.sourceFileName} · Batch {importPreview.id.slice(0, 8)} · {importPreview.status.toLowerCase()}</p>
       {importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').length > 0 && <div className="import-validation-errors" role="alert"><strong>Rows requiring attention</strong><ul>{importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').slice(0, 30).map((item) => <li key={item.id}>Row {item.rowNumber}: {item.errorMessage ?? item.status}</li>)}</ul></div>}
       {importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 0 && <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th></tr></thead><tbody>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').slice(0, 8).map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.studentNumber}</td><td>{item.firstName} {item.lastName}</td><td>{item.email}</td><td>{item.programmeCode}</td><td>{item.admissionYear}</td><td>{item.status.toLowerCase()}</td></tr>)}</tbody></table>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 8 && <small>Showing the first 8 processable rows.</small>}</div>}
       {importPreview.status === 'PREVIEWED' && <p className="settings-muted-copy">The importer requires studentNumber, firstName, lastName, email, programmeCode, and admissionYear columns. Use the downloadable CSV template.</p>}
-      {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
+      {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.skippedRows} duplicates skipped, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
     </ModalShell>}
   </>
 }

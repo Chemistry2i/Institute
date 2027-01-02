@@ -81,6 +81,12 @@ public class StudentImportItem extends InstitutionScopedEntity {
         errorMessage = error;
     }
 
+    public void skip(String reason) {
+        status = StudentImportItemStatus.SKIPPED;
+        errorMessage = reason;
+        studentId = null;
+    }
+
     public void resetPending() {
         status = StudentImportItemStatus.PENDING;
         errorMessage = null;

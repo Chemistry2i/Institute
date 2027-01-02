@@ -545,7 +545,9 @@ export function StaffManagement() {
         const jobs = await admissionsApi.staffImportBatches()
         setImportHistory(jobs)
       }
-      toast.success(`${batch.createdRows} staff accounts created; ${batch.failedRows + batch.rejectedRows} rows need attention.`)
+      const summary = `${batch.createdRows} staff accounts created; ${batch.skippedRows} duplicates skipped; ${batch.failedRows + batch.rejectedRows} rows need attention.`
+      if (batch.failedRows || batch.rejectedRows) toast.error(summary)
+      else toast.success(summary)
     } catch (error) {
       toast.error(errorMessage(error, 'Staff import could not be committed.'))
     } finally {
@@ -659,7 +661,7 @@ export function StaffManagement() {
       </div>
       {importHistoryLoading ? <TableSkeleton rows={3} columns={5} label="Loading staff import jobs" /> : pagedImportHistory.length ? <>
         <div className="table-responsive"><table className="data-table"><thead><tr><th>File</th><th>Created</th><th>Status</th><th>Rows</th><th>Outcome</th></tr></thead><tbody>
-          {pagedImportHistory.map((batch) => <tr key={batch.id}><td><Button type="button" size="sm" variant="outline" onClick={() => void openImportBatch(batch.id)}>{batch.sourceFileName}</Button></td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
+          {pagedImportHistory.map((batch) => <tr key={batch.id}><td><Button type="button" size="sm" variant="outline" onClick={() => void openImportBatch(batch.id)}>{batch.sourceFileName}</Button></td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.skippedRows} duplicates skipped · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
         </tbody></table></div>
         <TablePagination page={importPage} pageSize={importPageSize} total={filteredImportHistory.length} pageSizeOptions={[5, 10, 25]} onPageChange={setImportPage} onPageSizeChange={(size) => { setImportPageSize(size); setImportPage(0) }} label="Import job pages" />
       </> : <p className="section-empty">{importHistory.length ? 'No import jobs match the current filter.' : 'No staff imports have been run.'}</p>}
@@ -711,7 +713,7 @@ function StaffImportReview({ batch, submitting, onClose, onCommit, onRetry }: {
     {canRetry && <Button type="button" loading={submitting} onClick={onRetry}>Retry failed rows</Button>}
   </>
   return <Modal title={preview ? 'Review staff CSV import' : 'Staff import results'}
-    description={`${batch.sourceFileName} · ${batch.totalRows} rows · ${batch.validRows} valid · ${batch.rejectedRows} rejected · ${batch.failedRows} failed`}
+    description={`${batch.sourceFileName} · ${batch.totalRows} rows · ${batch.validRows} ready · ${batch.skippedRows} duplicates skipped · ${batch.rejectedRows} rejected · ${batch.failedRows} failed`}
     onClose={onClose} footer={footer}>
     <div className="staff-import-review">
       {preview && <p>Valid rows create staff accounts and send account invitations. Rejected rows are excluded; review row-level messages before continuing.</p>}

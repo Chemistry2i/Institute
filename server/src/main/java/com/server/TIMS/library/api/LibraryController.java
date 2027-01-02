@@ -48,6 +48,13 @@ public class LibraryController {
         return service.addCopy(id, request);
     }
 
+    @PostMapping("/copies/duplicate-check")
+    @PreAuthorize("hasAuthority('library:write')")
+    public LibraryDtos.BarcodeDuplicateCheckResponse checkDuplicateBarcodes(
+        @Valid @RequestBody LibraryDtos.BarcodeDuplicateCheckRequest request) {
+        return service.existingBarcodes(request);
+    }
+
     @PatchMapping("/copies/{id}/status")
     @PreAuthorize("hasAuthority('library:write')")
     public LibraryDtos.CopyResponse changeCopyStatus(@PathVariable UUID id,

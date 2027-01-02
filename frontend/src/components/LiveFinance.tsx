@@ -335,7 +335,10 @@ export function LiveFinance({ path }: { path: string }) {
           label:percentage>=95?'Processing reconciliation batch':'Uploading transaction batch',
           detail:percentage>=95?'Transactions are uploaded; finance is reconciling them.':undefined,
         }))
-      setBatch(result);toast.success('Reconciliation import processed');setDialog(null);setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationProgress(null)
+      setBatch(result)
+      const skippedDetails=result.skippedRows.slice(0,3).map(row=>`Row ${row.rowNumber}: ${row.reason}`).join(' · ')
+      toast.success(`Reconciliation import processed; ${result.skippedRows.length} duplicate row(s) skipped.${skippedDetails?` ${skippedDetails}`:''}`)
+      setDialog(null);setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationProgress(null)
     }catch(reason){setReconciliationProgress(null);toast.error(reason instanceof Error?reason.message:'Import must contain valid JSON transaction rows')}
     finally{setImportingReconciliation(false)}
   }
@@ -354,7 +357,6 @@ export function LiveFinance({ path }: { path: string }) {
         complete:result=>result.errors.length?reject(new Error(result.errors[0].message)):resolve(result.data),
       }))
       if(!parsedRows.length||parsedRows.length>500)throw new Error('Choose a CSV with 1 to 500 transaction rows.')
-      const references=new Set<string>()
       const rows=parsedRows.map((record,index)=>{
         const externalReference=String(record.externalreference??'').trim()
         const studentId=String(record.studentid??'').trim()
@@ -365,9 +367,6 @@ export function LiveFinance({ path }: { path: string }) {
         const sponsorEmail=String(record.sponsoremail??'').trim()
         if(!externalReference||!studentId||!paymentMethod||!Number.isFinite(amount)||amount<=0)
           throw new Error(`Row ${index+2} needs an external reference, student ID, positive amount, and payment method.`)
-        if(references.has(externalReference.toLowerCase()))
-          throw new Error(`Row ${index+2} repeats external reference ${externalReference}.`)
-        references.add(externalReference.toLowerCase())
         if(sponsorEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sponsorEmail))
           throw new Error(`Row ${index+2} has an invalid sponsor email.`)
         setReconciliationProgress({
@@ -423,6 +422,7 @@ export function LiveFinance({ path }: { path: string }) {
 
   const reconRows=batch?[batch]:reconciliationBatches
   const reconItems=reconRows.flatMap(b=>b.items.map(item=>({...item,batchKey:b.idempotencyKey,currency:b.currency,createdAt:b.createdAt??''})))
+  const reconSkippedRows=reconRows.flatMap(b=>b.skippedRows.map(row=>({...row,batchKey:b.idempotencyKey})))
   const reconCurrencies=[...new Set(reconItems.map(item=>item.currency))].sort()
   const filteredReconItems=reconItems.filter(item=>{
     if(reconQuery.trim()&&!`${item.externalReference} ${item.batchKey} ${item.studentId??''} ${item.invoiceNumber??''} ${item.message??''}`.toLowerCase().includes(reconQuery.trim().toLowerCase()))return false
@@ -653,6 +653,9 @@ export function LiveFinance({ path }: { path: string }) {
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Reconciliation imports</strong><small>{filteredReconItems.length} matching · {reconItems.length} total across {reconRows.length} batch(es)</small></div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Batch</th><th>Reference</th><th>Student</th><th>Invoice</th><th>Amount</th><th>State</th><th>Note</th><th>Matched payment</th><th>Action</th></tr></thead><tbody>{reconItems.length===0?<TableEmptyRow colSpan={9} message="No reconciliation transactions imported yet." />:visibleReconItems.length===0?<TableEmptyRow colSpan={9} message="No reconciliation items match these filters." actionLabel="Clear filters" onAction={()=>{setReconQuery('');setReconStatus('ALL');setReconCurrency('');setReconFrom('');setReconTo('');setReconPage(0)}}/>:visibleReconItems.map((row,idx)=>{const payment=allPayments.find(item=>item.id===row.paymentId);return <tr key={`${row.batchKey}-${row.externalReference}-${idx}`}><td>{row.batchKey}</td><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.invoiceNumber??'—'}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message??'—'}</td><td>{payment?.paymentReference??row.paymentId??'—'}</td><td>{payment&&<TableRowActions actions={[{label:'View matched payment',icon:Eye,onClick:()=>setSelectedPayment(payment)}]}/>}</td></tr>})}</tbody></table></div>
           {filteredReconItems.length>0&&<TablePagination page={reconPage} pageSize={reconPageSize} total={filteredReconItems.length} pageSizeOptions={[10,25,50]} onPageChange={setReconPage} onPageSizeChange={size=>{setReconPageSize(size);setReconPage(0)}} label="Reconciliation item pages"/>}
+          {reconSkippedRows.length>0&&<details className="settings-muted-copy"><summary>Duplicate rows skipped ({reconSkippedRows.length})</summary><ul>
+            {reconSkippedRows.slice(0,20).map((row,index)=><li key={`${row.batchKey}-${row.rowNumber}-${index}`}>{row.batchKey} · Row {row.rowNumber} · {row.externalReference}: {row.reason}</li>)}
+          </ul>{reconSkippedRows.length>20&&<small>Showing the first 20 skipped rows.</small>}</details>}
         </Card></>}
         {reconciliationTab==='bank-statement'&&<Mt940ImportWorkspace/>}
         {selectedPayment&&<ModalShell title={`Payment ${selectedPayment.paymentReference}`} description={`${selectedPayment.studentId} · ${new Date(selectedPayment.receivedAt).toLocaleString()}`} icon={<CreditCard size={20}/>} onClose={()=>setSelectedPayment(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedPayment(null)}>Close</Button>}>

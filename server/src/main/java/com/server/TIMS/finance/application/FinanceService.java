@@ -57,6 +57,7 @@ public class FinanceService {
     private final RefundRequestRepository refunds;
     private final ReconciliationBatchRepository batches;
     private final ReconciliationItemRepository reconciliationItems;
+    private final ReconciliationImportSkipRepository reconciliationImportSkips;
     private final StudentRepository students;
     private final AcademicPeriodRepository periods;
     private final ProgrammeRepository programmes;
@@ -74,14 +75,16 @@ public class FinanceService {
                           PaymentReversalRepository reversals,
                           LedgerEntryRepository ledger, FinanceAdjustmentRepository adjustments,
                           RefundRequestRepository refunds, ReconciliationBatchRepository batches,
-                          ReconciliationItemRepository reconciliationItems, StudentRepository students,
+                          ReconciliationItemRepository reconciliationItems,
+                          ReconciliationImportSkipRepository reconciliationImportSkips, StudentRepository students,
                           AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit,
                           UserAccountRepository userAccounts, StudentSponsorRelationshipRepository sponsorRelationships,
                           FinancialHoldRepository financialHolds,
                           PaymentPlanInstalmentRepository planInstalments) {
         this.feeSchedules=feeSchedules; this.feeItems=feeItems; this.invoices=invoices; this.invoiceLines=invoiceLines;
         this.payments=payments; this.allocations=allocations; this.reversals=reversals; this.ledger=ledger; this.adjustments=adjustments;
-        this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems; this.students=students;
+        this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems;
+        this.reconciliationImportSkips=reconciliationImportSkips; this.students=students;
         this.periods=periods; this.programmes=programmes; this.audit=audit;
         this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
         this.financialHolds=financialHolds;
@@ -1093,11 +1096,23 @@ public class FinanceService {
         }
         ReconciliationBatch batch=new ReconciliationBatch(request.idempotencyKey().trim(),hash,request.currency());
         batch.assignInstitutionId(tenant);batches.save(batch);
+        java.util.Set<String> references = new java.util.HashSet<>();
+        int rowNumber = 0;
         for(FinanceDtos.ReconciliationLineRequest line:request.transactions()){
+            rowNumber++;
             String reference=line.externalReference().trim();
-            if(reconciliationItems.findByInstitutionIdAndExternalReference(tenant,reference).isPresent()||
-                payments.findByInstitutionIdAndPaymentReference(tenant,reference).isPresent())
-                throw new IllegalArgumentException("External payment reference has already been imported: "+reference);
+            String normalizedReference = reference.toLowerCase(Locale.ROOT);
+            if (!references.add(normalizedReference)) {
+                saveReconciliationSkip(batch, tenant, rowNumber, reference,
+                    "Duplicate external reference in this import; the first row is retained");
+                continue;
+            }
+            if(reconciliationItems.findByInstitutionIdAndExternalReferenceIgnoreCase(tenant,reference).isPresent()||
+                payments.findByInstitutionIdAndPaymentReferenceIgnoreCase(tenant,reference).isPresent()) {
+                saveReconciliationSkip(batch, tenant, rowNumber, reference,
+                    "External payment reference has already been imported");
+                continue;
+            }
             var student=students.findByIdAndInstitutionIdForUpdate(line.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found for payment "+reference));
             UUID payerAccountId=sponsorPayerAccountId(line.sponsorEmail(),tenant);
             requireConsentedSponsorPayer(payerAccountId,student.getId(),tenant);
@@ -1149,16 +1164,25 @@ public class FinanceService {
         batch.assignInstitutionId(tenant);
         batches.save(batch);
         java.util.Set<String> references = new java.util.HashSet<>();
+        int importedCount = 0;
         for (int index = 1; index < records.size(); index++) {
             List<String> columns = records.get(index);
             if (columns.size() != 4) throw new IllegalArgumentException("Bank CSV row " + (index + 1) + " must have 4 columns");
             String reference = columns.get(0).trim();
-            if (reference.isBlank() || reference.length() > 60 || !references.add(reference)) {
-                throw new IllegalArgumentException("Bank CSV contains an empty, oversized, or duplicate external reference");
+            if (reference.isBlank() || reference.length() > 60) {
+                throw new IllegalArgumentException("Bank CSV contains an empty or oversized external reference");
             }
-            if (reconciliationItems.findByInstitutionIdAndExternalReference(tenant, reference).isPresent()
-                || payments.findByInstitutionIdAndPaymentReference(tenant, reference).isPresent()) {
-                throw new IllegalArgumentException("Bank reference has already been imported: " + reference);
+            String normalizedReference = reference.toLowerCase(Locale.ROOT);
+            if (!references.add(normalizedReference)) {
+                saveReconciliationSkip(batch, tenant, index + 1, reference,
+                    "Duplicate external reference in this import; the first row is retained");
+                continue;
+            }
+            if (reconciliationItems.findByInstitutionIdAndExternalReferenceIgnoreCase(tenant, reference).isPresent()
+                || payments.findByInstitutionIdAndPaymentReferenceIgnoreCase(tenant, reference).isPresent()) {
+                saveReconciliationSkip(batch, tenant, index + 1, reference,
+                    "Bank reference has already been imported");
+                continue;
             }
             BigDecimal amount;
             java.time.LocalDate transactionDate;
@@ -1177,9 +1201,12 @@ public class FinanceService {
                 ReconciliationItemStatus.UNMATCHED, null, note);
             item.assignInstitutionId(tenant);
             reconciliationItems.save(item);
+            importedCount++;
         }
         audit.record(actorId(), "IMPORT_BANK_FEED", "RECONCILIATION_BATCH", batch.getId().toString(),
-            "Imported " + (records.size() - 1) + " unmatched bank transactions");
+            "Imported " + importedCount + " unmatched bank transactions; "
+                + reconciliationImportSkips.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(
+                    tenant, batch.getId()).size() + " duplicates skipped");
         return reconciliationBatch(batch, tenant);
     }
 
@@ -1205,6 +1232,8 @@ public class FinanceService {
         batch.assignInstitutionId(tenant);
         batches.save(batch);
         int imported = 0;
+        int transactionRow = 0;
+        java.util.Set<String> references = new java.util.HashSet<>();
         String description = "";
         for (String rawLine : statement.replace("\r", "").split("\\n")) {
             String line = rawLine.trim();
@@ -1213,6 +1242,7 @@ public class FinanceService {
                 continue;
             }
             if (!line.startsWith(":61:")) continue;
+            transactionRow++;
             String value = line.substring(4);
             if (value.length() < 11) throw new IllegalArgumentException("Invalid MT940 :61: transaction line");
             String dateText = value.substring(0, 6);
@@ -1253,21 +1283,36 @@ public class FinanceService {
             if (debit) amount = amount.negate();
             String reference = value.contains("//") ? value.substring(value.indexOf("//") + 2).trim() : "";
             if (reference.length() > 60) reference = reference.substring(0, 60);
-            if (reference.isBlank()) reference = "MT940-" + tenant.toString().substring(0, 8) + "-" + (++imported);
-            if (reconciliationItems.findByInstitutionIdAndExternalReference(tenant, reference).isPresent()
-                || payments.findByInstitutionIdAndPaymentReference(tenant, reference).isPresent()) {
-                throw new IllegalArgumentException("MT940 reference has already been imported: " + reference);
+            if (reference.isBlank()) {
+                reference = "MT940-" + batch.getId().toString().substring(0, 8) + "-" + transactionRow;
+            }
+            String normalizedReference = reference.toLowerCase(Locale.ROOT);
+            if (!references.add(normalizedReference)) {
+                saveReconciliationSkip(batch, tenant, transactionRow, reference,
+                    "Duplicate MT940 reference in this statement; the first transaction is retained");
+                description = "";
+                continue;
+            }
+            if (reconciliationItems.findByInstitutionIdAndExternalReferenceIgnoreCase(tenant, reference).isPresent()
+                || payments.findByInstitutionIdAndPaymentReferenceIgnoreCase(tenant, reference).isPresent()) {
+                saveReconciliationSkip(batch, tenant, transactionRow, reference,
+                    "MT940 reference has already been imported");
+                description = "";
+                continue;
             }
             ReconciliationItem item = new ReconciliationItem(batch.getId(), reference, null, null,
                 amount.abs(), ReconciliationItemStatus.UNMATCHED, null,
                 "Imported from MT940 " + date + (description.isBlank() ? "" : ": " + description));
             item.assignInstitutionId(tenant);
             reconciliationItems.save(item);
+            imported++;
             description = "";
         }
-        if (imported == 0) throw new IllegalArgumentException("MT940 statement contains no :61: transactions");
+        if (transactionRow == 0) throw new IllegalArgumentException("MT940 statement contains no :61: transactions");
         audit.record(actorId(), "IMPORT_MT940", "RECONCILIATION_BATCH", batch.getId().toString(),
-            "Imported " + imported + " MT940 bank transactions");
+            "Imported " + imported + " MT940 bank transactions; "
+                + reconciliationImportSkips.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(
+                    tenant, batch.getId()).size() + " duplicates skipped");
         return reconciliationBatch(batch, tenant);
     }
 
@@ -1508,7 +1553,19 @@ public class FinanceService {
     private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,UUID tenant){
         List<FinanceDtos.ReconciliationItemResponse> items=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId()).stream()
             .map(row->new FinanceDtos.ReconciliationItemResponse(row.getExternalReference(),row.getStudentId(),row.getInvoiceNumber(),row.getAmount(),row.getStatus(),row.getPaymentId(),row.getMessage())).toList();
-        return new FinanceDtos.ReconciliationBatchResponse(batch.getId(),batch.getIdempotencyKey(),batch.getCurrency(),batch.getCreatedAt(),items);
+        List<FinanceDtos.ReconciliationImportSkipResponse> skippedRows =
+            reconciliationImportSkips.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(tenant, batch.getId()).stream()
+                .map(row -> new FinanceDtos.ReconciliationImportSkipResponse(
+                    row.getRowNumber(), row.getExternalReference(), row.getReason())).toList();
+        return new FinanceDtos.ReconciliationBatchResponse(
+            batch.getId(), batch.getIdempotencyKey(), batch.getCurrency(), batch.getCreatedAt(), items, skippedRows);
+    }
+    private void saveReconciliationSkip(ReconciliationBatch batch, UUID tenant, int rowNumber,
+                                        String reference, String reason) {
+        ReconciliationImportSkip skipped = new ReconciliationImportSkip(
+            batch.getId(), rowNumber, reference, reason);
+        skipped.assignInstitutionId(tenant);
+        reconciliationImportSkips.save(skipped);
     }
     private String payloadHash(FinanceDtos.ReconciliationImportRequest request){
         String payload=request.currency()+"|"+request.transactions().stream()

@@ -1019,45 +1019,121 @@ async function importCatalogue(file: File, onImported: () => void, onProgress: (
           Object.fromEntries(Object.entries(row).map(([key, value]) => [key.trim().toLowerCase(), value])))
       }))
     if (!rows.length || rows.length > 500) throw new Error('Choose a file with 1 to 500 catalogue rows.')
+    const fileBarcodes = new Set<string>()
+    const fileDuplicateReasons: string[] = []
     const normalized = rows.map((row, index) => {
       const title = String(row.title ?? '').trim()
       const author = String(row.author ?? '').trim()
       if (!title || !author) throw new Error(`Row ${index + 2} must include title and author.`)
+      const isbn = String(row.isbn ?? '').trim()
+      const publisher = String(row.publisher ?? '').trim()
+      const subject = String(row.subject ?? '').trim()
+      if (title.length > 240 || author.length > 160 || isbn.length > 20
+        || publisher.length > 160 || subject.length > 120) {
+        throw new Error(`Row ${index + 2} contains a value longer than the catalogue allows.`)
+      }
       const publicationYear = row.publicationyear ? Number(row.publicationyear) : undefined
       if (publicationYear !== undefined && (!Number.isInteger(publicationYear) || publicationYear < 1000 || publicationYear > 9999)) {
         throw new Error(`Row ${index + 2} has an invalid publication year.`)
       }
-      const barcodes = String(row.barcodes ?? row.barcode ?? '').split(/[;,]/).map((value) => value.trim()).filter(Boolean)
-      return { title, author, isbn: String(row.isbn ?? '').trim(), subject: String(row.subject ?? '').trim(),
-        publisher: String(row.publisher ?? '').trim(), publicationYear,
-        barcodes, location: String(row.location ?? 'Main Library').trim() }
+      const requestedBarcodes = String(row.barcodes ?? row.barcode ?? '').split(/[;,]/).map((value) => value.trim()).filter(Boolean)
+      if (requestedBarcodes.some((barcode) => barcode.length > 50)) {
+        throw new Error(`Row ${index + 2} contains a barcode longer than 50 characters.`)
+      }
+      const location = String(row.location ?? 'Main Library').trim()
+      if (!location || location.length > 100) {
+        throw new Error(`Row ${index + 2} must include a location of at most 100 characters.`)
+      }
+      const barcodes = requestedBarcodes.filter((barcode) => {
+        const key = barcode.toLowerCase()
+        if (fileBarcodes.has(key)) {
+          fileDuplicateReasons.push(`Row ${index + 2}: barcode ${barcode} is duplicated in this file`)
+          return false
+        }
+        fileBarcodes.add(key)
+        return true
+      })
+      return { title, author, isbn, subject, publisher, publicationYear,
+        barcodes, hadBarcodes: requestedBarcodes.length > 0, location }
     })
-    const allBarcodes = normalized.flatMap((row) => row.barcodes.map((barcode) => barcode.toLowerCase()))
-    if (new Set(allBarcodes).size !== allBarcodes.length) throw new Error('The import contains duplicate barcodes.')
-    onProgress({ percentage: 0, label: 'Creating catalogue records', detail: `${normalized.length} rows validated` })
+    if (fileBarcodes.size > 500) throw new Error('Import no more than 500 catalogue copies per batch.')
+    onProgress({ percentage: 0, label: 'Checking existing catalogue records', detail: `${normalized.length} rows validated` })
+    const existingTitles = await fetchAllPages((page) => admissionsApi.libraryCatalogue('', page, 100))
+    const titlesByIsbn = new Map<string, ApiLibraryCatalogue>()
+    for (const item of existingTitles) {
+      if (item.isbn) titlesByIsbn.set(item.isbn.trim().toLowerCase(), item)
+    }
+    const allBarcodes = [...fileBarcodes]
+    const existingBarcodes = new Set(allBarcodes.length
+      ? (await admissionsApi.checkLibraryDuplicateBarcodes(allBarcodes)).existingBarcodes
+      : [])
     let titles = 0
     let copies = 0
+    let skipped = fileDuplicateReasons.length
+    const skippedReasons = [...fileDuplicateReasons]
     const failures: string[] = []
+    const reportProgress = (index: number) => onProgress({
+      percentage: ((index + 1) / normalized.length) * 100,
+      label: 'Creating catalogue records',
+      detail: `${index + 1} of ${normalized.length} rows processed`,
+    })
     for (let index = 0; index < normalized.length; index++) {
       const row = normalized[index]
       try {
-        const item = await admissionsApi.createLibraryTitle(row)
-        titles++
-        for (const barcode of row.barcodes) {
-          await admissionsApi.addLibraryCopy(item.id, { barcode, location: row.location })
-          copies++
+        const isbnKey = row.isbn.toLowerCase()
+        const existingTitle = isbnKey ? titlesByIsbn.get(isbnKey) : undefined
+        if (row.hadBarcodes && row.barcodes.length === 0) {
+          skippedReasons.push(`Row ${index + 2}: all barcodes were duplicates in this file`)
+          reportProgress(index)
+          continue
+        }
+        const newBarcodes = row.barcodes.filter((barcode) => !existingBarcodes.has(barcode.toLowerCase()))
+        if (row.hadBarcodes && newBarcodes.length === 0) {
+          skipped += row.barcodes.length
+          skippedReasons.push(`Row ${index + 2}: all barcodes already exist in the catalogue`)
+          reportProgress(index)
+          continue
+        }
+        if (!row.hadBarcodes && existingTitle) {
+          skipped++
+          skippedReasons.push(`Row ${index + 2}: ISBN ${row.isbn} already exists; no new copy was supplied`)
+          reportProgress(index)
+          continue
+        }
+        let item = existingTitle
+        if (!item) {
+          item = await admissionsApi.createLibraryTitle({
+            title: row.title,
+            author: row.author,
+            isbn: row.isbn || undefined,
+            publisher: row.publisher || undefined,
+            subject: row.subject || undefined,
+            publicationYear: row.publicationYear,
+          })
+          titles++
+          if (isbnKey) titlesByIsbn.set(isbnKey, item)
+        }
+        for (const barcode of newBarcodes) {
+          try {
+            await admissionsApi.addLibraryCopy(item.id, { barcode, location: row.location })
+            copies++
+          } catch (reason) {
+            if (messageOf(reason).toLowerCase().includes('barcode is already in use')) {
+              skipped++
+              skippedReasons.push(`Row ${index + 2}: barcode ${barcode} already exists in the catalogue`)
+            } else {
+              failures.push(`Row ${index + 2}, barcode ${barcode}: ${messageOf(reason)}`)
+            }
+          }
         }
       } catch (reason) {
         failures.push(`Row ${index + 2}: ${messageOf(reason)}`)
       }
-      onProgress({
-        percentage: ((index + 1) / normalized.length) * 100,
-        label: 'Creating catalogue records',
-        detail: `${index + 1} of ${normalized.length} rows processed`,
-      })
+      reportProgress(index)
     }
-    onImported()
-    const summary = `${titles} titles and ${copies} copies imported${failures.length ? `; ${failures.length} row(s) need review: ${failures.slice(0, 3).join(' | ')}` : '.'}`
+    if (titles || copies) onImported()
+    const skippedDetail = skippedReasons.length ? ` ${skippedReasons.slice(0, 3).join(' | ')}` : ''
+    const summary = `${titles} new title(s), ${copies} copies added, ${skipped} duplicate row/copy item(s) skipped.${skippedDetail}${failures.length ? ` ${failures.length} row(s) need review: ${failures.slice(0, 3).join(' | ')}` : ''}`
     if (failures.length) toast.error(summary)
     else toast.success(summary)
     return true

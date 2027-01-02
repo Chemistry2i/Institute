@@ -10,6 +10,7 @@ public final class ExaminationDtos {
     public record ComponentResponse(UUID id,UUID offeringId,String code,String name,BigDecimal weight,BigDecimal maximumScore,AssessmentStatus status){}
     public record MarkRequest(@NotNull UUID studentId,@NotNull BigDecimal score){}
     public record MarkResponse(UUID id,UUID componentId,UUID studentId,BigDecimal score,MarkStatus status){}
+    public record MarkImportResponse(boolean imported,String reason,MarkResponse mark){}
     public record AssignedStudentResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record LecturerOfferingResponse(UUID id,String courseCode,String courseTitle,String academicYear,
                                            String semester,String cohort){}

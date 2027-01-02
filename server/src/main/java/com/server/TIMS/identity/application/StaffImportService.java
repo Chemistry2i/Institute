@@ -141,6 +141,7 @@ public class StaffImportService {
             LocalDate startDate = null;
             UUID unitId = null;
             List<String> errors = new ArrayList<>();
+            List<String> duplicateReasons = new ArrayList<>();
 
             if (employeeNumber.isBlank() || firstName.isBlank() || lastName.isBlank() || email.isBlank()
                 || jobTitle.isBlank() || employmentType.isBlank() || startDateText.isBlank()
@@ -176,14 +177,14 @@ public class StaffImportService {
             }
             if (!employeeNumber.isBlank()) {
                 String normalized = employeeNumber.toLowerCase(Locale.ROOT);
-                if (!seenEmployeeNumbers.add(normalized)) errors.add("employee number is duplicated in this file");
+                if (seenEmployeeNumbers.contains(normalized)) duplicateReasons.add("employee number is duplicated in this file");
                 if (profiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(employeeNumber, institutionId).isPresent()) {
-                    errors.add("employee number is already in use");
+                    duplicateReasons.add("employee number is already in use");
                 }
             }
             if (!email.isBlank()) {
-                if (!seenEmails.add(email)) errors.add("email is duplicated in this file");
-                if (users.existsByEmailIgnoreCase(email)) errors.add("email is already in use");
+                if (seenEmails.contains(email)) duplicateReasons.add("email is duplicated in this file");
+                if (users.existsByEmailIgnoreCase(email)) duplicateReasons.add("email is already in use");
             }
 
             StaffImportItem item = new StaffImportItem(batch.getId(), index + 1,
@@ -191,10 +192,17 @@ public class StaffImportService {
                 blankToNull(jobTitle), blankToNull(employmentType), startDate, blankToNull(phone),
                 assignedRoles, blankToNull(unitCode), unitId);
             item.assignInstitutionId(institutionId);
-            if (errors.isEmpty()) valid++;
-            else {
+            if (!errors.isEmpty()) {
                 item.reject(String.join("; ", errors));
                 rejected++;
+            } else if (!duplicateReasons.isEmpty()) {
+                item.skip(String.join("; ", duplicateReasons.stream().distinct().toList()));
+                seenEmployeeNumbers.add(employeeNumber.toLowerCase(Locale.ROOT));
+                seenEmails.add(email);
+            } else {
+                valid++;
+                seenEmployeeNumbers.add(employeeNumber.toLowerCase(Locale.ROOT));
+                seenEmails.add(email);
             }
             items.save(item);
         }
@@ -221,7 +229,11 @@ public class StaffImportService {
             } catch (RuntimeException exception) {
                 String message = exception instanceof IllegalArgumentException && exception.getMessage() != null
                     ? exception.getMessage() : "Staff account could not be created; retry this row";
-                transactions.executeWithoutResult(status -> failRow(itemId, batchId, institutionId, message));
+                if (isDuplicateMessage(message)) {
+                    transactions.executeWithoutResult(status -> skipRow(itemId, batchId, institutionId, message));
+                } else {
+                    transactions.executeWithoutResult(status -> failRow(itemId, batchId, institutionId, message));
+                }
             }
         }
         StaffImportDtos.BatchResponse result = transactions.execute(status -> {
@@ -229,14 +241,17 @@ public class StaffImportService {
                 .orElseThrow(() -> new IllegalArgumentException("Staff import batch not found"));
             int created = (int) items.countByInstitutionIdAndBatchIdAndStatus(
                 institutionId, batchId, StaffImportItemStatus.CREATED);
+            int skipped = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+                institutionId, batchId, StaffImportItemStatus.SKIPPED);
             int rejected = (int) items.countByInstitutionIdAndBatchIdAndStatus(
                 institutionId, batchId, StaffImportItemStatus.REJECTED);
             int failed = (int) items.countByInstitutionIdAndBatchIdAndStatus(
                 institutionId, batchId, StaffImportItemStatus.FAILED);
-            current.setCounts(current.getValidRows(), created, rejected, failed);
+            current.setCounts(current.getValidRows(), created, skipped, rejected, failed);
             batches.save(current);
             audit.record(actorId, "STAFF_IMPORT_COMMIT", "STAFF_IMPORT", batchId.toString(),
-                created + " created, " + rejected + " rejected, " + failed + " failed");
+                created + " created, " + skipped + " duplicates skipped, " + rejected + " rejected, "
+                    + failed + " failed");
             return response(current, institutionId);
         });
         if (result == null) throw new IllegalStateException("Staff import did not produce a result");
@@ -249,8 +264,10 @@ public class StaffImportService {
         return batches.findTop50ByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .map(batch -> new StaffImportDtos.BatchSummaryResponse(batch.getId(), batch.getIdempotencyKey(),
                 batch.getSourceFileName(), batch.getStatus(), batch.getCreatedAt(), batch.getCompletedAt(),
-                batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), batch.getRejectedRows(),
-                batch.getFailedRows())).toList();
+                batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(),
+                (int) items.countByInstitutionIdAndBatchIdAndStatus(
+                    institutionId, batch.getId(), StaffImportItemStatus.SKIPPED),
+                batch.getRejectedRows(), batch.getFailedRows())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -265,7 +282,8 @@ public class StaffImportService {
         StaffImportItem item = items.findByIdAndInstitutionIdAndBatchIdForUpdate(itemId, institutionId, batchId)
             .orElseThrow(() -> new IllegalArgumentException("Staff import row not found"));
         if (item.getStatus() == StaffImportItemStatus.CREATED
-            || item.getStatus() == StaffImportItemStatus.REJECTED) return;
+            || item.getStatus() == StaffImportItemStatus.REJECTED
+            || item.getStatus() == StaffImportItemStatus.SKIPPED) return;
         item.retry();
         if (item.getEmployeeNumber() == null || item.getFirstName() == null || item.getLastName() == null
             || item.getEmail() == null || item.getJobTitle() == null || item.getEmploymentType() == null
@@ -275,12 +293,12 @@ public class StaffImportService {
             return;
         }
         if (users.existsByEmailIgnoreCase(item.getEmail())) {
-            item.fail("Email is already in use");
+            item.skip("Email is already in use");
             items.save(item);
             return;
         }
         if (profiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(item.getEmployeeNumber(), institutionId).isPresent()) {
-            item.fail("Employee number is already in use");
+            item.skip("Employee number is already in use");
             items.save(item);
             return;
         }
@@ -303,13 +321,32 @@ public class StaffImportService {
         StaffImportItem item = items.findByIdAndInstitutionIdAndBatchIdForUpdate(itemId, institutionId, batchId)
             .orElseThrow(() -> new IllegalArgumentException("Staff import row not found"));
         if (item.getStatus() != StaffImportItemStatus.CREATED
-            && item.getStatus() != StaffImportItemStatus.REJECTED) {
+            && item.getStatus() != StaffImportItemStatus.REJECTED
+            && item.getStatus() != StaffImportItemStatus.SKIPPED) {
             item.fail(message.length() > 1000 ? message.substring(0, 1000) : message);
             items.save(item);
         }
     }
 
+    private void skipRow(UUID itemId, UUID batchId, UUID institutionId, String message) {
+        StaffImportItem item = items.findByIdAndInstitutionIdAndBatchIdForUpdate(itemId, institutionId, batchId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff import row not found"));
+        if (item.getStatus() != StaffImportItemStatus.CREATED
+            && item.getStatus() != StaffImportItemStatus.REJECTED
+            && item.getStatus() != StaffImportItemStatus.SKIPPED) {
+            item.skip(message.length() > 1000 ? message.substring(0, 1000) : message);
+            items.save(item);
+        }
+    }
+
+    private boolean isDuplicateMessage(String message) {
+        return message.toLowerCase(Locale.ROOT).matches(
+            ".*(already in use|already exists|duplicate|unique constraint).*");
+    }
+
     private StaffImportDtos.BatchResponse response(StaffImportBatch batch, UUID institutionId) {
+        int skipped = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batch.getId(), StaffImportItemStatus.SKIPPED);
         List<StaffImportDtos.ItemResponse> rowResponses = items
             .findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(institutionId, batch.getId())
             .stream().map(item -> new StaffImportDtos.ItemResponse(item.getId(), item.getRowNumber(),
@@ -319,8 +356,8 @@ public class StaffImportService {
                 item.getStatus(), item.getErrorMessage(), item.getStaffAccountId())).toList();
         return new StaffImportDtos.BatchResponse(batch.getId(), batch.getIdempotencyKey(),
             batch.getSourceFileName(), batch.getStatus(), batch.getCreatedAt(), batch.getCompletedAt(),
-            batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), batch.getRejectedRows(),
-            batch.getFailedRows(), rowResponses);
+            batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), skipped,
+            batch.getRejectedRows(), batch.getFailedRows(), rowResponses);
     }
 
     private List<String> splitRoles(String raw) {

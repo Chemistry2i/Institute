@@ -116,6 +116,17 @@ public class LibraryService {
         return toCopyResponse(copy);
     }
 
+    @Transactional(readOnly = true)
+    public LibraryDtos.BarcodeDuplicateCheckResponse existingBarcodes(
+        LibraryDtos.BarcodeDuplicateCheckRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<String> normalized = request.barcodes().stream()
+            .map(barcode -> barcode.trim().toLowerCase(java.util.Locale.ROOT))
+            .distinct().toList();
+        return new LibraryDtos.BarcodeDuplicateCheckResponse(
+            copies.findExistingBarcodes(institutionId, normalized));
+    }
+
     @Transactional
     public LibraryDtos.CopyResponse changeCopyStatus(UUID copyId, LibraryDtos.CopyStatusRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();

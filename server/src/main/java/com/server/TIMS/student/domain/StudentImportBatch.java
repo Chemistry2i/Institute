@@ -80,7 +80,7 @@ public class StudentImportBatch extends InstitutionScopedEntity {
     public int getRejectedRows() { return rejectedRows; }
     public int getFailedRows() { return failedRows; }
 
-    public void setCounts(int validRows, int createdRows, int rejectedRows, int failedRows) {
+    public void setCounts(int validRows, int createdRows, int skippedRows, int rejectedRows, int failedRows) {
         this.validRows = validRows;
         this.createdRows = createdRows;
         this.rejectedRows = rejectedRows;
@@ -88,7 +88,7 @@ public class StudentImportBatch extends InstitutionScopedEntity {
         if (failedRows > 0) status = StudentImportStatus.FAILED;
         else if (rejectedRows > 0 && createdRows < validRows) status = StudentImportStatus.PARTIALLY_IMPORTED;
         else if (rejectedRows > 0) status = StudentImportStatus.PARTIALLY_IMPORTED;
-        else if (createdRows == validRows) {
+        else if (createdRows + skippedRows == validRows) {
             status = StudentImportStatus.COMPLETED;
             completedAt = Instant.now();
         } else status = StudentImportStatus.PREVIEWED;

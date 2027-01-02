@@ -206,6 +206,34 @@ public class LecturerExaminationService {
     }
 
     @Transactional
+    public ExaminationDtos.MarkImportResponse importMark(
+        UUID componentId, ExaminationDtos.MarkRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails lecturer = currentLecturer(institutionId);
+        AssessmentComponent component = components.findByIdAndInstitutionIdForUpdate(componentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Assessment component not found"));
+        CourseOffering offering = requireAssignedOffering(
+            component.getOfferingId(), institutionId, lecturer.getUserId(), true);
+        requireDraftComponent(component);
+        requireMarkWithinMaximum(request.score(), component.getMaximumScore());
+        requireRegisteredStudent(request.studentId(), offering, institutionId);
+
+        AssessmentMark existing = marks.findByInstitutionIdAndComponentIdAndStudentIdForUpdate(
+            institutionId, componentId, request.studentId()).orElse(null);
+        if (existing != null) {
+            return new ExaminationDtos.MarkImportResponse(
+                false, "A mark already exists for this student and assessment component", mark(existing));
+        }
+        AssessmentMark created = new AssessmentMark(
+            componentId, request.studentId(), request.score(), lecturer.getUserId());
+        created.assignInstitutionId(institutionId);
+        marks.save(created);
+        audit.record(lecturer.getUserId(), "IMPORT", "ASSESSMENT_MARK", created.getId().toString(),
+            "Assessment mark imported");
+        return new ExaminationDtos.MarkImportResponse(true, null, mark(created));
+    }
+
+    @Transactional
     public ExaminationDtos.MarkResponse submitMark(UUID markId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         TenantUserDetails lecturer = currentLecturer(institutionId);

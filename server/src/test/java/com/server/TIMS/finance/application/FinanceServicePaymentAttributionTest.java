@@ -161,7 +161,8 @@ class FinanceServicePaymentAttributionTest {
             mock(PaymentAllocationRepository.class), mock(PaymentReversalRepository.class),
             mock(LedgerEntryRepository.class), mock(FinanceAdjustmentRepository.class),
             mock(RefundRequestRepository.class), mock(ReconciliationBatchRepository.class),
-            mock(ReconciliationItemRepository.class), students, mock(AcademicPeriodRepository.class),
+            mock(ReconciliationItemRepository.class), mock(ReconciliationImportSkipRepository.class),
+            students, mock(AcademicPeriodRepository.class),
             mock(ProgrammeRepository.class), mock(AuditService.class), userAccounts, relationships,
             mock(FinancialHoldRepository.class), mock(PaymentPlanInstalmentRepository.class));
     }

@@ -229,7 +229,8 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
       name: requiredText(record, 'name', 'Name'),
       ...(parentUnitId ? { parentUnitId } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicUnit(payload), onProgress)
+  }, (payload) => admissionsApi.createAcademicUnit(payload), onProgress,
+  (payload) => `${payload.type}:${payload.code}`)
   return <>
     <AcademicListToolbar
       label={kind === 'department' ? 'Departments' : 'Faculties and schools'}
@@ -367,7 +368,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       totalCredits: requiredNumber(record, 'totalCredits', 'Total credits', 1),
       ...(faculty ? { faculty } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicProgramme(payload), onProgress)
+  }, (payload) => admissionsApi.createAcademicProgramme(payload), onProgress, (payload) => payload.code)
   return <>
     <AcademicListToolbar
       label="Programmes"
@@ -526,7 +527,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
     title: requiredText(record, 'title', 'Course title'),
     creditUnits: requiredNumber(record, 'creditUnits', 'Credit units', 1),
     programmeId: requiredText(record, 'programmeId', 'Programme ID'),
-  }), (payload) => admissionsApi.createAcademicCourse(payload), onProgress)
+  }), (payload) => admissionsApi.createAcademicCourse(payload), onProgress, (payload) => payload.code)
   return <>
     <AcademicListToolbar
       label="Course units"
@@ -654,7 +655,8 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       ...(registrationOpensOn ? { registrationOpensOn } : {}),
       ...(registrationClosesOn ? { registrationClosesOn } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress)
+  }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress,
+  (payload) => `${payload.academicYear}:${payload.semester}`)
   return <>
     <AcademicListToolbar
       label="Academic periods"

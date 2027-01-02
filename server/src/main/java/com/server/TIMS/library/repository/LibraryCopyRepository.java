@@ -11,10 +11,14 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface LibraryCopyRepository extends JpaRepository<LibraryCopy, UUID> {
     boolean existsByInstitutionIdAndBarcodeIgnoreCase(UUID institutionId, String barcode);
+    @Query("select lower(copy.barcode) from LibraryCopy copy where copy.institutionId = :institutionId and lower(copy.barcode) in :barcodes")
+    List<String> findExistingBarcodes(@Param("institutionId") UUID institutionId,
+                                      @Param("barcodes") List<String> barcodes);
     Optional<LibraryCopy> findByBarcodeIgnoreCaseAndInstitutionId(String barcode, UUID institutionId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select copy from LibraryCopy copy where lower(copy.barcode) = lower(:barcode) and copy.institutionId = :institutionId")

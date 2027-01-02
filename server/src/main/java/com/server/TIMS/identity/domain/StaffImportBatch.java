@@ -81,14 +81,14 @@ public class StaffImportBatch extends InstitutionScopedEntity {
     public int getRejectedRows() { return rejectedRows; }
     public int getFailedRows() { return failedRows; }
 
-    public void setCounts(int validRows, int createdRows, int rejectedRows, int failedRows) {
+    public void setCounts(int validRows, int createdRows, int skippedRows, int rejectedRows, int failedRows) {
         this.validRows = validRows;
         this.createdRows = createdRows;
         this.rejectedRows = rejectedRows;
         this.failedRows = failedRows;
         if (failedRows > 0) status = StaffImportStatus.FAILED;
         else if (rejectedRows > 0) status = StaffImportStatus.PARTIALLY_IMPORTED;
-        else if (createdRows == validRows) {
+        else if (createdRows + skippedRows == validRows) {
             status = StaffImportStatus.COMPLETED;
             completedAt = Instant.now();
         } else {

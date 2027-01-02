@@ -252,17 +252,21 @@ export type ApiDigitalLoan = { id:string; repositoryItemId:string; title:string;
 export type ApiRepositoryItem = { id:string; title:string; author:string; abstractText:string|null; documentUrl:string|null; embargoUntil:string|null; published:boolean; accessible:boolean }
 export type ApiPayrollPeriod = { id:string; periodLabel:string; periodStart:string; periodEnd:string; payDate:string; currency:string; status:string; payrollRunId:string|null; createdAt:string|null; disbursementReference:string|null; disbursedAt:string|null; disbursedBy:string|null }
 export type ApiAdjustment = { id:string; studentId:string; currency:string; amount:number; type:'CREDIT'|'DEBIT'; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null }
-export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; createdAt?:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
+export type ApiReconciliationBatch = {
+  id:string; idempotencyKey:string; currency:string; createdAt?:string
+  items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}>
+  skippedRows:Array<{rowNumber:number;externalReference:string;reason:string}>
+}
 export type ApiStudentImportItem = {
   id:string; rowNumber:number; studentNumber:string|null; firstName:string|null; lastName:string|null
   email:string|null; programmeCode:string|null; admissionYear:number|null
-  status:'PENDING'|'CREATED'|'REJECTED'|'FAILED'; errorMessage:string|null; studentId:string|null
+  status:'PENDING'|'CREATED'|'SKIPPED'|'REJECTED'|'FAILED'; errorMessage:string|null; studentId:string|null
 }
 export type ApiStudentImportBatch = {
   id:string; idempotencyKey:string; sourceFileName:string
   status:'PREVIEWED'|'PARTIALLY_IMPORTED'|'COMPLETED'|'FAILED'
   createdAt:string; completedAt:string|null; totalRows:number; validRows:number; createdRows:number
-  rejectedRows:number; failedRows:number; items:ApiStudentImportItem[]
+  skippedRows:number; rejectedRows:number; failedRows:number; items:ApiStudentImportItem[]
 }
 export type ApiBackgroundJob = {
   id:string; jobType:string; referenceId:string|null
@@ -373,13 +377,13 @@ export type ApiStaffImportItem = {
   id:string; rowNumber:number; employeeNumber:string|null; firstName:string|null; lastName:string|null
   email:string|null; jobTitle:string|null; employmentType:string|null; startDate:string|null
   phone:string|null; roleNames:string[]; academicUnitCode:string|null; academicUnitId:string|null
-  status:'PENDING'|'CREATED'|'REJECTED'|'FAILED'; errorMessage:string|null; staffAccountId:string|null
+  status:'PENDING'|'CREATED'|'SKIPPED'|'REJECTED'|'FAILED'; errorMessage:string|null; staffAccountId:string|null
 }
 export type ApiStaffImportBatch = {
   id:string; idempotencyKey:string; sourceFileName:string
   status:'PREVIEWED'|'PARTIALLY_IMPORTED'|'COMPLETED'|'FAILED'
   createdAt:string; completedAt:string|null; totalRows:number; validRows:number
-  createdRows:number; rejectedRows:number; failedRows:number; items:ApiStaffImportItem[]
+  createdRows:number; skippedRows:number; rejectedRows:number; failedRows:number; items:ApiStaffImportItem[]
 }
 export type ApiStaffImportBatchSummary = Omit<ApiStaffImportBatch, 'items'>
 export type ApiPermission = { code:string; description:string }
@@ -2023,6 +2027,12 @@ export const admissionsApi = {
       method: 'POST',
       body: JSON.stringify({ studentId, score }),
     })
+  },
+  importLecturerAssessmentMark(componentId: string, studentId: string, score: number) {
+    return request<{ imported: boolean; reason: string | null; mark: ApiAssessmentMark | null }>(
+      `/examinations/me/components/${encodeURIComponent(componentId)}/marks/import`,
+      { method: 'POST', body: JSON.stringify({ studentId, score }) },
+    )
   },
   submitLecturerAssessmentMark(markId: string) {
     return request<ApiAssessmentMark>(`/examinations/me/marks/${encodeURIComponent(markId)}/submit`, {
@@ -4769,6 +4779,12 @@ export const admissionsApi = {
   },
   addLibraryCopy(catalogueId: string, payload: { barcode: string; location: string }) {
     return request<ApiLibraryCopy>(`/library/catalogue/${encodeURIComponent(catalogueId)}/copies`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  checkLibraryDuplicateBarcodes(barcodes: string[]) {
+    return request<{ existingBarcodes: string[] }>('/library/copies/duplicate-check', {
+      method: 'POST',
+      body: JSON.stringify({ barcodes }),
+    })
   },
   changeLibraryCopyStatus(id: string, status: ApiLibraryCopy['status']) {
     return request<ApiLibraryCopy>(`/library/copies/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })

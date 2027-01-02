@@ -59,6 +59,13 @@ public class LecturerExaminationController {
         return examinations.recordMark(componentId, request);
     }
 
+    @PostMapping("/components/{componentId}/marks/import")
+    @PreAuthorize("hasAuthority('teaching:lecturer:self:write')")
+    public ExaminationDtos.MarkImportResponse importMark(
+        @PathVariable UUID componentId, @Valid @RequestBody ExaminationDtos.MarkRequest request) {
+        return examinations.importMark(componentId, request);
+    }
+
     @PostMapping("/marks/{markId}/submit")
     @PreAuthorize("hasAuthority('teaching:lecturer:self:write')")
     public ExaminationDtos.MarkResponse submitMark(@PathVariable UUID markId) {

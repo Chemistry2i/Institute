@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotEmpty;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,6 +33,9 @@ public final class LibraryDtos {
     }
     public record CopyRequest(@NotBlank @Size(max = 50) String barcode,
                               @NotBlank @Size(max = 100) String location) {}
+    public record BarcodeDuplicateCheckRequest(
+        @NotEmpty @Size(max = 500) java.util.List<@NotBlank @Size(max = 50) String> barcodes) {}
+    public record BarcodeDuplicateCheckResponse(java.util.List<String> existingBarcodes) {}
     public record CatalogueResponse(UUID id, String title, String author, String isbn, String publisher,
                                     String edition, String subject, Integer publicationYear, long availableCopies) {
         public CatalogueResponse(UUID id, String title, String author, String isbn, String publisher,

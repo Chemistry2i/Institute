@@ -116,7 +116,10 @@ public final class FinanceDtos {
     public record BankFeedMatchRequest(@NotNull UUID studentId,@NotNull UUID invoiceId){}
     public record ReconciliationItemResponse(String externalReference,UUID studentId,String invoiceNumber,
                                              BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){}
-    public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,LocalDateTime createdAt,List<ReconciliationItemResponse> items){}
+    public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,LocalDateTime createdAt,
+                                              List<ReconciliationItemResponse> items,
+                                              List<ReconciliationImportSkipResponse> skippedRows){}
+    public record ReconciliationImportSkipResponse(int rowNumber,String externalReference,String reason){}
     public record LedgerCurrencyBalance(String currency,BigDecimal balance){}
     public record GeneralLedgerReportLine(UUID accountId,String accountCode,String accountName,String accountType,
                                           String currency,BigDecimal debit,BigDecimal credit,BigDecimal balance){}

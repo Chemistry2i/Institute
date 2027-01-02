@@ -126,6 +126,7 @@ public class StudentImportService {
             String yearText = value(row, indexes.get(5));
             Integer admissionYear = null;
             List<String> errors = new ArrayList<>();
+            List<String> duplicateReasons = new ArrayList<>();
             if (studentNumber.isBlank() || firstName.isBlank() || lastName.isBlank()
                 || email.isBlank() || programmeCode.isBlank() || yearText.isBlank()) {
                 errors.add("required values are missing");
@@ -149,11 +150,17 @@ public class StudentImportService {
             }
             if (!studentNumber.isBlank()) {
                 String normalized = studentNumber.toLowerCase(Locale.ROOT);
-                if (!seenNumbers.add(normalized)) errors.add("student number is duplicated in this file");
+                if (seenNumbers.contains(normalized)) duplicateReasons.add("student number is duplicated in this file");
+                if (students.existsByInstitutionIdAndStudentNumberIgnoreCase(institutionId, studentNumber)) {
+                    duplicateReasons.add("student number is already in use");
+                }
             }
             if (!email.isBlank()) {
                 String normalized = email.toLowerCase(Locale.ROOT);
-                if (!seenEmails.add(normalized)) errors.add("email is duplicated in this file");
+                if (seenEmails.contains(normalized)) duplicateReasons.add("email is duplicated in this file");
+                if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, email)) {
+                    duplicateReasons.add("student email is already in use");
+                }
             }
             StudentImportItem item = new StudentImportItem(batch.getId(), rowNumber,
                 blankToNull(studentNumber), blankToNull(firstName), blankToNull(lastName),
@@ -162,8 +169,14 @@ public class StudentImportService {
             if (!errors.isEmpty()) {
                 item.reject(String.join("; ", errors));
                 rejected++;
+            } else if (!duplicateReasons.isEmpty()) {
+                item.skip(String.join("; ", duplicateReasons.stream().distinct().toList()));
+                seenNumbers.add(studentNumber.toLowerCase(Locale.ROOT));
+                seenEmails.add(email.toLowerCase(Locale.ROOT));
             } else {
                 valid++;
+                seenNumbers.add(studentNumber.toLowerCase(Locale.ROOT));
+                seenEmails.add(email.toLowerCase(Locale.ROOT));
             }
             items.save(item);
         }
@@ -189,7 +202,8 @@ public class StudentImportService {
         jobs.start(commitJob.id());
         for (StudentImportItem item : items.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(institutionId, batchId)) {
             if (item.getStatus() == StudentImportItemStatus.CREATED
-                || item.getStatus() == StudentImportItemStatus.REJECTED) continue;
+                || item.getStatus() == StudentImportItemStatus.REJECTED
+                || item.getStatus() == StudentImportItemStatus.SKIPPED) continue;
             try {
                 if (item.getStudentNumber() == null || item.getFirstName() == null
                     || item.getLastName() == null || item.getEmail() == null
@@ -198,11 +212,11 @@ public class StudentImportService {
                     continue;
                 }
                 if (students.existsByInstitutionIdAndStudentNumberIgnoreCase(institutionId, item.getStudentNumber())) {
-                    item.fail("Student number is already in use");
+                    item.skip("Student number is already in use");
                     continue;
                 }
                 if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, item.getEmail())) {
-                    item.fail("Student email is already in use");
+                    item.skip("Student email is already in use");
                     continue;
                 }
                 var programme = programmes.findByInstitutionIdAndCodeIgnoreCase(institutionId, item.getProgrammeCode())
@@ -231,16 +245,20 @@ public class StudentImportService {
             institutionId, batchId, StudentImportItemStatus.CREATED);
         int rejected = (int) items.countByInstitutionIdAndBatchIdAndStatus(
             institutionId, batchId, StudentImportItemStatus.REJECTED);
+        int skipped = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batchId, StudentImportItemStatus.SKIPPED);
         int failed = (int) items.countByInstitutionIdAndBatchIdAndStatus(
             institutionId, batchId, StudentImportItemStatus.FAILED);
-        batch.setCounts(batch.getValidRows(), created, rejected, failed);
+        batch.setCounts(batch.getValidRows(), created, skipped, rejected, failed);
         batches.save(batch);
         audit.record(actorId, "STUDENT_IMPORT_COMMIT", "STUDENT_IMPORT", batchId.toString(),
-            created + " created, " + rejected + " rejected, " + failed + " failed");
+            created + " created, " + skipped + " duplicates skipped, " + rejected + " rejected, "
+                + failed + " failed");
         if (failed > 0) {
             jobs.fail(commitJob.id(), failed + " import row(s) failed", true);
         } else {
-            jobs.succeed(commitJob.id(), created + " student(s) created; " + rejected + " row(s) rejected");
+            jobs.succeed(commitJob.id(), created + " student(s) created; " + skipped
+                + " duplicate row(s) skipped; " + rejected + " row(s) rejected");
         }
         return response(batch, institutionId);
     }
@@ -294,12 +312,15 @@ public class StudentImportService {
             institutionId, batchId, StudentImportItemStatus.CREATED);
         int rejected = (int) items.countByInstitutionIdAndBatchIdAndStatus(
             institutionId, batchId, StudentImportItemStatus.REJECTED);
+        int skipped = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batchId, StudentImportItemStatus.SKIPPED);
         int failed = (int) items.countByInstitutionIdAndBatchIdAndStatus(
             institutionId, batchId, StudentImportItemStatus.FAILED);
-        batch.setCounts(batch.getValidRows(), created, rejected, failed);
+        batch.setCounts(batch.getValidRows(), created, skipped, rejected, failed);
         batches.save(batch);
         audit.record(actorId, "STUDENT_IMPORT_RECONCILE", "STUDENT_IMPORT", batchId.toString(),
-            created + " created, " + rejected + " rejected, " + failed + " failed");
+            created + " created, " + skipped + " duplicates skipped, " + rejected + " rejected, "
+                + failed + " failed");
         return response(batch, institutionId);
     }
 
@@ -320,10 +341,12 @@ public class StudentImportService {
                 item.getStudentNumber(), item.getFirstName(), item.getLastName(), item.getEmail(),
                 item.getProgrammeCode(), item.getAdmissionYear(), item.getStatus(),
                 item.getErrorMessage(), item.getStudentId())).toList();
+        int skipped = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batch.getId(), StudentImportItemStatus.SKIPPED);
         return new StudentImportDtos.BatchResponse(batch.getId(), batch.getIdempotencyKey(),
             batch.getSourceFileName(), batch.getStatus(), batch.getCreatedAt(), batch.getCompletedAt(),
-            batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), batch.getRejectedRows(),
-            batch.getFailedRows(), rows);
+            batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), skipped,
+            batch.getRejectedRows(), batch.getFailedRows(), rows);
     }
 
     private String normalizeKey(String key) {

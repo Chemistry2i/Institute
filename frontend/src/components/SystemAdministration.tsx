@@ -498,9 +498,9 @@ export function SystemDataOperationsWorkspace() {
       setPreview(updated)
       setBatches((current) => [updated, ...current.filter((item) => item.id !== updated.id)])
       if (updated.failedRows || updated.rejectedRows) {
-        toast.error(`${updated.createdRows} imported; ${updated.rejectedRows + updated.failedRows} row(s) need attention.`)
+        toast.error(`${updated.createdRows} imported; ${updated.skippedRows} duplicates skipped; ${updated.rejectedRows + updated.failedRows} row(s) need attention.`)
       } else {
-        toast.success(`${updated.createdRows} students imported.`)
+        toast.success(`${updated.createdRows} students imported; ${updated.skippedRows} duplicates skipped.`)
       }
     } catch (error) {
       toast.error(errorMessage(error, 'The import batch could not be processed.'))
@@ -574,7 +574,7 @@ export function SystemDataOperationsWorkspace() {
     </ModalShell>}
     {preview && <Card className="system-admin-panel system-import-preview">
       <div className="card-header"><div><h2>Batch review · {preview.sourceFileName}</h2>
-        <p>{preview.totalRows} rows · {preview.validRows} valid · {preview.rejectedRows} rejected · {preview.failedRows} failed</p></div>
+        <p>{preview.totalRows} rows · {preview.validRows} ready · {preview.skippedRows} duplicates skipped · {preview.rejectedRows} rejected · {preview.failedRows} failed</p></div>
         <Badge tone={preview.status === 'COMPLETED' ? 'success' : preview.status === 'FAILED' ? 'danger' : 'warning'}>{preview.status.replace(/_/g, ' ')}</Badge>
       </div>
       {canWrite && preview.status === 'PREVIEWED' && <Button type="button" disabled={!preview.validRows || busy}
@@ -585,9 +585,9 @@ export function SystemDataOperationsWorkspace() {
         <Button type="button" variant="outline" exportFormat="csv" disabled={busy} onClick={() => void downloadRows(preview)}>Export row-level CSV</Button>
         {canWrite && <Button type="button" variant="ghost" disabled={busy} onClick={() => void reconcileBatch(preview)}>Reconcile counts</Button>}
       </div>
-      {preview.items.some((item) => item.status === 'REJECTED' || item.status === 'FAILED') && <div className="system-import-errors" role="alert">
-        <strong>Rows requiring attention</strong>
-        <ul>{preview.items.filter((item) => item.status === 'REJECTED' || item.status === 'FAILED').slice(0, 30)
+      {preview.items.some((item) => item.status === 'SKIPPED' || item.status === 'REJECTED' || item.status === 'FAILED') && <div className="system-import-errors" role="alert">
+        <strong>Duplicate rows skipped or rows requiring attention</strong>
+        <ul>{preview.items.filter((item) => item.status === 'SKIPPED' || item.status === 'REJECTED' || item.status === 'FAILED').slice(0, 30)
           .map((item) => <li key={item.id}>Row {item.rowNumber}: {item.errorMessage ?? item.status}</li>)}</ul>
       </div>}
       <div className="table-responsive"><table className="data-table"><thead><tr>
@@ -610,7 +610,7 @@ export function SystemDataOperationsWorkspace() {
               <td><strong>{batch.sourceFileName}</strong><small>{batch.id.slice(0, 8)}</small></td>
               <td>{new Date(batch.createdAt).toLocaleString()}</td>
               <td>{batch.totalRows}</td>
-              <td>{batch.createdRows} imported · {batch.rejectedRows} rejected · {batch.failedRows} failed</td>
+              <td>{batch.createdRows} imported · {batch.skippedRows} duplicates skipped · {batch.rejectedRows} rejected · {batch.failedRows} failed</td>
               <td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.replace(/_/g, ' ')}</Badge></td>
               <td><div className="system-admin-table-actions">
                 <Button type="button" size="sm" variant="outline" onClick={() => setPreview(batch)}>Review</Button>
