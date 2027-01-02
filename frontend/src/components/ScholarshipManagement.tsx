@@ -11,11 +11,21 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, sortTableRows, TableRowActions, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'awards' | 'applications' | 'sponsors' | 'renewals'
 type StudentOption = { id: string; studentNumber: string; name: string }
+
+function useSortedRows<T>(rows: T[], initialKey: string, valueFor: (row: T, key: string) => string | number | null | undefined, initialDirection: TableSortDirection = 'ascending') {
+  const [sortKey, setSortKey] = useState(initialKey)
+  const [direction, setDirection] = useState<TableSortDirection>(initialDirection)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setDirection('ascending') }
+  }
+  return { sortKey, direction, sortBy, sorted: sortTableRows(rows, (row) => valueFor(row, sortKey), direction) }
+}
 
 function sectionFromPath(path: string): Section {
   if (path.endsWith('/awards')) return 'awards'
@@ -222,10 +232,14 @@ function Awards({ programs, canManage, onEdit, onToggle }: {
   programs: ApiScholarshipProgram[]; canManage: boolean; onEdit: (program: ApiScholarshipProgram) => void
   onToggle: (program: ApiScholarshipProgram) => void
 }) {
+  const sorting = useSortedRows(programs, 'name', (program, key) => ({
+    name: program.name, sponsor: program.sponsorName, opens: program.opensOn, closes: program.closesOn,
+    maximum: program.maximumAwardAmount, status: program.active ? 'Active' : 'Closed',
+  } as Record<string, string | number | null | undefined>)[key])
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h4>Awards & eligibility</h4><p>Manage funding programs, eligibility policies, and award limits.</p></div></div>
-    {programs.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Program</th><th>Sponsor</th><th>Eligibility</th><th>Window</th><th>Maximum award</th><th>Status</th><th /></tr></thead><tbody>
-      {programs.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td className="scholarship-criteria">{program.eligibilityCriteria}</td><td>{dateLabel(program.opensOn)} – {dateLabel(program.closesOn)}</td><td>{money(program.maximumAwardAmount, program.currency)}</td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td>
+    {programs.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Program" sortKey="name" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Sponsor" sortKey="sponsor" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Eligibility</th><SortableTableHeader label="Window start" sortKey="opens" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Maximum award" sortKey="maximum" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th /></tr></thead><tbody>
+      {sorting.sorted.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td className="scholarship-criteria">{program.eligibilityCriteria}</td><td>{dateLabel(program.opensOn)} – {dateLabel(program.closesOn)}</td><td>{money(program.maximumAwardAmount, program.currency)}</td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td>
         <td>{canManage && <TableRowActions actions={[
           { label: 'Edit program', icon: Pencil, onClick: () => onEdit(program) },
           { label: program.active ? 'Close program' : 'Reopen program', icon: program.active ? Power : RotateCcw, tone: program.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${program.active ? 'close' : 'reopen'} ${program.name}?`, onClick: () => void onToggle(program) },
@@ -235,8 +249,12 @@ function Awards({ programs, canManage, onEdit, onToggle }: {
 }
 
 function ProgramTable({ programs }: { programs: ApiScholarshipProgram[] }) {
-  return <div className="table-responsive"><table className="data-table"><thead><tr><th>Program</th><th>Sponsor</th><th>Committed</th><th>Allocated</th><th>Available</th><th>Status</th></tr></thead><tbody>
-    {programs.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td>{money(program.committedAmount, program.currency)}</td><td>{money(program.allocatedAmount, program.currency)}</td><td><strong>{money(program.availableAmount, program.currency)}</strong></td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td></tr>)}
+  const sorting = useSortedRows(programs, 'name', (program, key) => ({
+    name: program.name, sponsor: program.sponsorName, committed: program.committedAmount,
+    allocated: program.allocatedAmount, available: program.availableAmount, status: program.active ? 'Active' : 'Closed',
+  } as Record<string, string | number | null | undefined>)[key])
+  return <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Program" sortKey="name" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Sponsor" sortKey="sponsor" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Committed" sortKey="committed" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Allocated" sortKey="allocated" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Available" sortKey="available" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /></tr></thead><tbody>
+    {sorting.sorted.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td>{money(program.committedAmount, program.currency)}</td><td>{money(program.allocatedAmount, program.currency)}</td><td><strong>{money(program.availableAmount, program.currency)}</strong></td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td></tr>)}
   </tbody></table></div>
 }
 
@@ -248,6 +266,10 @@ function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] })
   const [loading, setLoading] = useState(true)
   const [disbursing, setDisbursing] = useState<ApiSponsorshipAllocation | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const allocationSorting = useSortedRows(allocations, 'studentId', (row, key) => ({
+    studentId: row.studentId, allocated: row.allocatedAmount, paid: row.paidAmount,
+    outstanding: row.outstandingAmount, status: row.status, lastDisbursement: row.lastDisbursedAt,
+  } as Record<string, string | number | null | undefined>)[key])
 
   useEffect(() => {
     let active = true
@@ -285,8 +307,8 @@ function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] })
       <div className="table-card-head"><div><h4>Allocation disbursement tracking</h4><p>Funds received from sponsors against each student allocation: allocated, disbursed to date, outstanding balance and last disbursement reference.</p></div></div>
       {loading ? <ContentSkeleton label="Loading sponsorship allocations" /> :
         allocations.length ? <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Student</th><th>Allocated</th><th>Disbursed</th><th>Outstanding</th><th>Status</th><th>Last disbursement</th>{canDisburse && <th>Action</th>}</tr></thead>
-          <tbody>{allocations.map((row) => <tr key={row.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Allocated" sortKey="allocated" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Disbursed" sortKey="paid" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Outstanding" sortKey="outstanding" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Last disbursement" sortKey="lastDisbursement" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} />{canDisburse && <th>Action</th>}</tr></thead>
+          <tbody>{allocationSorting.sorted.map((row) => <tr key={row.id}>
             <td><strong className="reference-code">{row.studentId.slice(0, 8)}</strong><small>Sponsorship {row.sponsorshipId.slice(0, 8)}</small></td>
             <td>{money(row.allocatedAmount, currency)}</td>
             <td>{money(row.paidAmount, currency)}</td>
@@ -318,10 +340,14 @@ function Applications({ applications, programs, periods, canManage, canApprove, 
   onDecide: (application: ApiScholarshipApplication) => void
   onRenew: (application: ApiScholarshipApplication) => void
 }) {
+  const sorting = useSortedRows(applications, 'reference', (application, key) => ({
+    reference: application.reference, student: application.studentName, program: application.programName,
+    academicYear: application.academicYear, requested: application.requestedAmount, status: application.status,
+  } as Record<string, string | number | null | undefined>)[key])
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h4>Scholarship applications</h4><p>Applications are linked to active student and academic-period records.</p></div></div>
-    {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Academic period</th><th>Requested</th><th>Decision</th><th /></tr></thead><tbody>
-      {applications.map((application) => <tr key={application.id}><td className="reference-code">{application.reference}{application.renewalOfApplicationId && <small>Renewal</small>}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}<small>{application.sponsorName}</small></td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.replace(/_/g, ' ').toLowerCase()}</Badge>{application.approvedAmount !== null && <small>Awarded {money(application.approvedAmount, application.currency)}</small>}</td>
+    {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="reference" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Student" sortKey="student" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Program" sortKey="program" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Academic period" sortKey="academicYear" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Requested" sortKey="requested" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Decision" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th /></tr></thead><tbody>
+      {sorting.sorted.map((application) => <tr key={application.id}><td className="reference-code">{application.reference}{application.renewalOfApplicationId && <small>Renewal</small>}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}<small>{application.sponsorName}</small></td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.replace(/_/g, ' ').toLowerCase()}</Badge>{application.approvedAmount !== null && <small>Awarded {money(application.approvedAmount, application.currency)}</small>}</td>
         <td><TableRowActions actions={[
           ...(canManage && application.status === 'PENDING' ? [{ label: 'Start review', icon: ClipboardList, onClick: () => onReview(application) }] : []),
           ...(canApprove && (application.status === 'PENDING' || application.status === 'UNDER_REVIEW') ? [{ label: 'Decide application', icon: Check, onClick: () => onDecide(application) }] : []),
@@ -337,6 +363,11 @@ function Renewals({ applications, programs, canManage, onRenew }: {
   onRenew: (application: ApiScholarshipApplication) => void
 }) {
   const renewalRows = applications.filter((application) => application.renewalOfApplicationId !== null)
+  const renewalSorting = useSortedRows(renewalRows, 'createdAt', (application, key) => ({
+    createdAt: application.createdAt, reference: application.reference, student: application.studentName,
+    program: application.programName, academicYear: application.academicYear, requested: application.requestedAmount,
+    status: application.status,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
   const renewedIds = new Set(renewalRows.map((application) => application.renewalOfApplicationId))
   const eligible = applications.filter((application) => application.status === 'APPROVED' && !renewedIds.has(application.id)
     && programs.some((program) => program.id === application.programId && isApplicationWindowOpen(program)))
@@ -345,8 +376,8 @@ function Renewals({ applications, programs, canManage, onRenew }: {
       <div className="scholarship-renewal-actions">{eligible.map((application) => <div key={application.id}><span><strong>{application.studentName}</strong><small>{application.programName} · {application.reference}</small></span><Button type="button" size="sm" variant="outline" onClick={() => onRenew(application)}>Create renewal</Button></div>)}</div>
     </Card>}
     <Card className="module-table-card"><div className="table-card-head"><div><h4>Renewal history</h4><p>Applications linked to a prior approved scholarship award.</p></div></div>
-      {renewalRows.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Period</th><th>Requested</th><th>Status</th></tr></thead><tbody>
-        {renewalRows.map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}</td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.toLowerCase()}</Badge></td></tr>)}</tbody></table></div> : <EmptyState>No renewal applications have been submitted.</EmptyState>}
+      {renewalRows.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="reference" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /><SortableTableHeader label="Student" sortKey="student" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /><SortableTableHeader label="Program" sortKey="program" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /><SortableTableHeader label="Period" sortKey="academicYear" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /><SortableTableHeader label="Requested" sortKey="requested" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={renewalSorting.sortKey} direction={renewalSorting.direction} onSort={renewalSorting.sortBy} /></tr></thead><tbody>
+        {renewalSorting.sorted.map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}</td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.toLowerCase()}</Badge></td></tr>)}</tbody></table></div> : <EmptyState>No renewal applications have been submitted.</EmptyState>}
     </Card>
   </div>
 }

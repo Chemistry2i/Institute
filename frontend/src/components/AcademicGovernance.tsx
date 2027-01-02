@@ -50,7 +50,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, SortableTableHeader, sortTableRows, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, type TableSortDirection } from './ui'
 
 type GovernanceTab = 'dean' | 'dean-students' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
 
@@ -61,6 +61,21 @@ type ApprovalStepDraft = {
   allowReturn: boolean
   allowDelegate: boolean
   slaHours: number
+}
+
+function sortGovernanceRows<T>(rows: T[], key: string, direction: TableSortDirection,
+  values: (row: T) => Record<string, string | number | null | undefined>) {
+  return sortTableRows(rows, (row) => values(row)[key], direction)
+}
+
+function useGovernanceTableSort(initialKey: string) {
+  const [sortKey, setSortKey] = useState(initialKey)
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+  }
+  return { sortKey, sortDirection, sortBy }
 }
 
 const examinationApprovalStages = [
@@ -154,11 +169,22 @@ export function AcademicGovernance() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const deanDepartmentSort = useGovernanceTableSort('department')
+  const deanWorkloadSort = useGovernanceTableSort('staff')
+  const deanCampusSort = useGovernanceTableSort('campus')
+  const hodWorkloadSort = useGovernanceTableSort('staff')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('topicTitle')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+    setPage(0)
+  }
   const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({})
   const [approvalAttachments, setApprovalAttachments] = useState<Record<string, ApiApprovalAttachment[]>>({})
   const [approvalAttachmentLoading, setApprovalAttachmentLoading] = useState<Record<string, boolean>>({})
@@ -169,6 +195,8 @@ export function AcademicGovernance() {
     setPage(0)
     setSearch('')
     setStatusFilter('')
+    setSortKey('topicTitle')
+    setSortDirection('ascending')
   }, [tab])
 
   useEffect(() => {
@@ -692,9 +720,22 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Department performance comparison</h4><p>{deanData.departments.length} departments in scope</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Department</th><th>Staff</th><th>Students</th><th>Programmes</th><th>Offerings</th><th>Pending results</th><th>Coverage %</th><th>Open requests</th></tr></thead>
+          <thead><tr>
+            <SortableTableHeader label="Department" sortKey="department" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Staff" sortKey="staff" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Students" sortKey="students" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Programmes" sortKey="programmes" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Offerings" sortKey="offerings" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Pending results" sortKey="pendingResults" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Coverage %" sortKey="coverage" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+            <SortableTableHeader label="Open requests" sortKey="requests" activeSortKey={deanDepartmentSort.sortKey} direction={deanDepartmentSort.sortDirection} onSort={deanDepartmentSort.sortBy} />
+          </tr></thead>
           <tbody>
-            {deanData.departments.length ? deanData.departments.map((d) => <tr key={d.departmentId}>
+            {deanData.departments.length ? sortGovernanceRows(deanData.departments, deanDepartmentSort.sortKey, deanDepartmentSort.sortDirection, (d) => ({
+              department: `${d.code} ${d.name}`, staff: d.staffCount, students: d.studentCount,
+              programmes: d.programmeCount, offerings: d.offeringCount, pendingResults: d.pendingResultsCount,
+              coverage: d.coverageRatePercent, requests: d.openResourceRequests,
+            })).map((d) => <tr key={d.departmentId}>
               <td><strong>{d.code} · {d.name}</strong></td><td>{d.staffCount}</td><td>{d.studentCount}</td><td>{d.programmeCount}</td>
               <td>{d.offeringCount}</td><td>{d.pendingResultsCount}</td><td>{d.coverageRatePercent}%</td><td>{d.openResourceRequests}</td>
             </tr>) : <TableEmptyRow colSpan={8} message="No departments found in the selected School scope." />}
@@ -705,9 +746,17 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>School-wide lecturer workload alerts</h4><p>{deanData.workloadAlerts.length} active staff monitored</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Staff</th><th>Unit</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
+          <thead><tr>
+            <SortableTableHeader label="Staff" sortKey="staff" activeSortKey={deanWorkloadSort.sortKey} direction={deanWorkloadSort.sortDirection} onSort={deanWorkloadSort.sortBy} />
+            <SortableTableHeader label="Unit" sortKey="unit" activeSortKey={deanWorkloadSort.sortKey} direction={deanWorkloadSort.sortDirection} onSort={deanWorkloadSort.sortBy} />
+            <SortableTableHeader label="Planned hours" sortKey="hours" activeSortKey={deanWorkloadSort.sortKey} direction={deanWorkloadSort.sortDirection} onSort={deanWorkloadSort.sortBy} />
+            <SortableTableHeader label="Active offerings" sortKey="offerings" activeSortKey={deanWorkloadSort.sortKey} direction={deanWorkloadSort.sortDirection} onSort={deanWorkloadSort.sortBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={deanWorkloadSort.sortKey} direction={deanWorkloadSort.sortDirection} onSort={deanWorkloadSort.sortBy} />
+          </tr></thead>
           <tbody>
-            {deanData.workloadAlerts.length ? deanData.workloadAlerts.map((w) => <tr key={w.accountId}>
+            {deanData.workloadAlerts.length ? sortGovernanceRows(deanData.workloadAlerts, deanWorkloadSort.sortKey, deanWorkloadSort.sortDirection, (w) => ({
+              staff: w.staffName, unit: w.unitName, hours: w.plannedHours, offerings: w.activeOfferings, status: w.flag,
+            })).map((w) => <tr key={w.accountId}>
               <td><strong>{w.staffName}</strong><small>{w.employeeNumber}</small></td>
               <td>{w.unitName || '—'}</td><td>{w.plannedHours}</td><td>{w.activeOfferings}</td>
               <td><Badge tone={w.flag === 'OVERLOADED' ? 'danger' : w.flag === 'UNDERUTILISED' ? 'warning' : 'success'}>{w.flag}</Badge></td>
@@ -738,8 +787,14 @@ export function AcademicGovernance() {
         <Card className="live-table-card">
           <div className="table-card-head"><div><h4>Students by campus</h4><p>{deanStudentsData.campusBreakdown.length} active campuses</p></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Campus</th><th>Code</th><th>Students</th></tr></thead>
-            <tbody>{deanStudentsData.campusBreakdown.length ? deanStudentsData.campusBreakdown.map((c) => <tr key={c.campusId}>
+            <thead><tr>
+              <SortableTableHeader label="Campus" sortKey="campus" activeSortKey={deanCampusSort.sortKey} direction={deanCampusSort.sortDirection} onSort={deanCampusSort.sortBy} />
+              <SortableTableHeader label="Code" sortKey="code" activeSortKey={deanCampusSort.sortKey} direction={deanCampusSort.sortDirection} onSort={deanCampusSort.sortBy} />
+              <SortableTableHeader label="Students" sortKey="students" activeSortKey={deanCampusSort.sortKey} direction={deanCampusSort.sortDirection} onSort={deanCampusSort.sortBy} />
+            </tr></thead>
+            <tbody>{deanStudentsData.campusBreakdown.length ? sortGovernanceRows(deanStudentsData.campusBreakdown, deanCampusSort.sortKey, deanCampusSort.sortDirection, (c) => ({
+              campus: c.name, code: c.code, students: c.studentCount,
+            })).map((c) => <tr key={c.campusId}>
               <td><strong>{c.name}</strong></td><td className="reference-code">{c.code}</td><td>{c.studentCount}</td>
             </tr>) : <TableEmptyRow colSpan={3} message="No campus student breakdown available." />}</tbody>
           </table></div>
@@ -799,9 +854,18 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Department lecturer workload</h4><p>{hodData.lecturerWorkloads.length} lecturers</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Lecturer</th><th>Employee #</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
+          <thead><tr>
+            <SortableTableHeader label="Lecturer" sortKey="staff" activeSortKey={hodWorkloadSort.sortKey} direction={hodWorkloadSort.sortDirection} onSort={hodWorkloadSort.sortBy} />
+            <SortableTableHeader label="Employee #" sortKey="employeeNumber" activeSortKey={hodWorkloadSort.sortKey} direction={hodWorkloadSort.sortDirection} onSort={hodWorkloadSort.sortBy} />
+            <SortableTableHeader label="Planned hours" sortKey="hours" activeSortKey={hodWorkloadSort.sortKey} direction={hodWorkloadSort.sortDirection} onSort={hodWorkloadSort.sortBy} />
+            <SortableTableHeader label="Active offerings" sortKey="offerings" activeSortKey={hodWorkloadSort.sortKey} direction={hodWorkloadSort.sortDirection} onSort={hodWorkloadSort.sortBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={hodWorkloadSort.sortKey} direction={hodWorkloadSort.sortDirection} onSort={hodWorkloadSort.sortBy} />
+          </tr></thead>
           <tbody>
-            {hodData.lecturerWorkloads.length ? hodData.lecturerWorkloads.map((w) => <tr key={w.accountId}>
+            {hodData.lecturerWorkloads.length ? sortGovernanceRows(hodData.lecturerWorkloads, hodWorkloadSort.sortKey, hodWorkloadSort.sortDirection, (w) => ({
+              staff: w.staffName, employeeNumber: w.employeeNumber, hours: w.plannedHours,
+              offerings: w.activeOfferings, status: w.flag,
+            })).map((w) => <tr key={w.accountId}>
               <td><strong>{w.staffName}</strong></td><td className="reference-code">{w.employeeNumber}</td>
               <td>{w.plannedHours}</td><td>{w.activeOfferings}</td>
               <td><Badge tone={w.flag === 'OVERLOADED' ? 'danger' : w.flag === 'UNDERUTILISED' ? 'warning' : 'success'}>{w.flag}</Badge></td>
@@ -833,7 +897,11 @@ export function AcademicGovernance() {
           return (!q || c.topicTitle.toLowerCase().includes(q) || c.offeringLabel.toLowerCase().includes(q))
             && (!statusFilter || c.status === statusFilter)
         })
-        const paged = filtered.slice(page * pageSize, page * pageSize + pageSize)
+        const sorted = sortTableRows(filtered, (row) => ({
+          offering: row.offeringLabel, topicTitle: row.topicTitle, lecturer: row.lecturerName,
+          plannedDate: row.plannedDate, actualDate: row.actualDate, status: row.status,
+        } as Record<string, string | number | null | undefined>)[sortKey], sortDirection)
+        const paged = sorted.slice(page * pageSize, page * pageSize + pageSize)
         return <><div className="table-filter-row">
 <div className="live-form-grid academic-list-filters">
 <label className="live-field"><span>Search</span><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search offering or topic" /></label>
@@ -842,7 +910,7 @@ export function AcademicGovernance() {
 </div><Card className="live-table-card">
           <div className="table-card-head"><div><h4>Course coverage records</h4><p>{filtered.length} matching of {coverage.length} topics</p></div><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.notifyDelayedCourseCoverage().then((res) => { toast.success(`${res.flaggedCount} overdue topic(s) flagged as delayed.`); refresh() })}>Flag delayed topics</Button></div>
           <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Offering</th><th>Topic</th><th>Lecturer</th><th>Planned</th><th>Actual</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><SortableTableHeader label="Offering" sortKey="offering" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Topic" sortKey="topicTitle" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Lecturer" sortKey="lecturer" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Planned" sortKey="plannedDate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Actual" sortKey="actualDate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Actions</th></tr></thead>
             <tbody>{paged.length ? paged.map((row) => <tr key={row.id}>
               <td>{row.offeringLabel}</td><td><strong>{row.topicTitle}</strong>{row.delayReason && <small>{row.delayReason}</small>}</td>
               <td>{row.lecturerName || '—'}</td><td>{row.plannedDate}</td><td>{row.actualDate ?? '—'}</td>
@@ -874,7 +942,9 @@ export function AcademicGovernance() {
       </Card>
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Meetings & resolutions</h4><p>{meetings.length} recorded meetings</p></div></div>
-        {meetings.length ? meetings.map((m) => <div className="reports-schedule-row" key={m.id}>
+        {meetings.length ? sortGovernanceRows(meetings, 'scheduledAt', 'ascending', (row) => ({
+          scheduledAt: row.scheduledAt,
+        })).map((m) => <div className="reports-schedule-row" key={m.id}>
           <div className="governance-meeting-copy">
             <strong>{m.title}</strong> <Badge tone="info">{m.scopeLevel}</Badge> <Badge tone={m.status === 'MINUTES_APPROVED' ? 'success' : 'warning'}>{m.status}</Badge>
             <small>{m.unitName} · {new Date(m.scheduledAt).toLocaleString()} {m.location ? `· ${m.location}` : ''}</small>
@@ -953,7 +1023,7 @@ export function AcademicGovernance() {
               {editingWorkflow && <Button type="button" variant="outline" onClick={() => selectWorkflowPreset('EXAMINATIONS')}>Cancel revision</Button>}
             </div>
           </form> : <p className="application-details-empty">Workflow configuration is restricted to institution-wide administrators. You can review workflows available to your scope below.</p>}
-          {workflows.map((workflow) => {
+          {sortGovernanceRows(workflows, 'name', 'ascending', (row) => ({ name: row.name })).map((workflow) => {
             const unit = units.find((candidate) => candidate.id === workflow.academicUnitId)
             const unitLabel = workflow.academicUnitId
               ? unit ? `${unit.code} · ${unit.name}` : `${workflow.scopeLevel} (${workflow.academicUnitId})`
@@ -982,7 +1052,9 @@ export function AcademicGovernance() {
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Approval queue ({instances.length} total · {instances.filter((i) => i.status === 'PENDING').length} pending)</h4><p>Configured workflows: {workflows.length}. Requesters cannot approve their own submissions.</p></div></div>
-        {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
+        {instances.length ? sortGovernanceRows(instances, 'createdAt', 'descending', (row) => ({
+          createdAt: row.createdAt,
+        })).map((inst) => <div className="role-approval-item" key={inst.id}>
           <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge>
             {inst.slaEscalatedAt && inst.status === 'PENDING' && <Badge tone="danger">SLA breached</Badge>}</div>
           <small>{inst.workflowName} · Version {inst.workflowVersion} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
@@ -1050,10 +1122,13 @@ export function AcademicGovernance() {
           <label>Effective from<input name="startsOn" type="date" required /></label>
           <div className="toolbar-actions"><Button type="submit" size="sm">Add reporting line</Button></div>
         </form>
-        {reportingLines.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Staff</th><th>Reports to</th><th>Unit</th><th>Type</th><th>Effective</th></tr></thead><tbody>
-          {reportingLines.map((r) => <tr key={r.id}><td>{r.subordinateName}</td><td>{r.supervisorName}</td><td>{r.unitName ?? '—'}</td><td>{r.relationshipType}</td><td>{r.startsOn}</td></tr>)}
+        {reportingLines.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Staff" sortKey="subordinate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Reports to" sortKey="supervisor" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Effective" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead><tbody>
+          {sortGovernanceRows(reportingLines, sortKey, sortDirection, (row) => ({
+            subordinate: row.subordinateName, supervisor: row.supervisorName, unit: row.unitName,
+            type: row.relationshipType, startsOn: row.startsOn,
+          })).map((r) => <tr key={r.id}><td>{r.subordinateName}</td><td>{r.supervisorName}</td><td>{r.unitName ?? '—'}</td><td>{r.relationshipType}</td><td>{r.startsOn}</td></tr>)}
         </tbody></table></div>}
-        {delegations.length ? delegations.map((d) => <div className="reports-schedule-row" key={d.id}>
+        {delegations.length ? sortGovernanceRows(delegations, 'startsOn', 'descending', (row) => ({ startsOn: row.startsOn })).map((d) => <div className="reports-schedule-row" key={d.id}>
           <div><strong>{d.delegatorName} → {d.delegateName}</strong> <Badge tone={d.active ? 'success' : 'neutral'}>{d.active ? 'Active' : 'Revoked'}</Badge>
             <small>{d.scopeType} {d.unitName ? `(${d.unitName})` : ''} · {d.startsOn} to {d.endsOn} · {d.permissions.join(', ')}</small>
             <small>{d.reason}</small>
@@ -1120,8 +1195,11 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Resource requests ({resourceRequests.length}) · Accreditations ({accreditations.length}) · Staff development ({staffDev.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Unit</th><th>Request</th><th>Type</th><th>Priority</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{resourceRequests.length ? resourceRequests.map((r) => <tr key={r.id}>
+          <thead><tr><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Request" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Priority" sortKey="priority" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+          <tbody>{resourceRequests.length ? sortGovernanceRows(resourceRequests, sortKey, sortDirection, (row) => ({
+            unit: row.unitName, title: row.title, type: row.requestType, priority: row.priority,
+            amount: row.estimatedAmount, status: row.status,
+          })).map((r) => <tr key={r.id}>
             <td>{r.unitName}</td><td><strong>{r.title}</strong><small>{r.requesterName}</small></td>
             <td>{r.requestType}</td><td>{r.priority}</td>
             <td>{r.estimatedAmount != null ? `${r.currency ?? ''} ${r.estimatedAmount.toLocaleString()}` : '—'}</td>
@@ -1137,8 +1215,11 @@ export function AcademicGovernance() {
       {accreditations.length > 0 && <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Accreditation register</h4><p>{accreditations.length} programmes tracked</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Programme</th><th>Body</th><th>Reference</th><th>Status</th><th>Expires</th><th>Next review</th></tr></thead>
-          <tbody>{accreditations.map((a) => <tr key={a.id}>
+          <thead><tr><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Body" sortKey="body" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Reference" sortKey="reference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Expires" sortKey="expires" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Next review" sortKey="nextReview" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead>
+          <tbody>{sortGovernanceRows(accreditations, sortKey, sortDirection, (row) => ({
+            programme: row.programmeLabel, body: row.accreditingBody, reference: row.referenceNumber,
+            status: row.status, expires: row.expiresOn, nextReview: row.nextReviewOn,
+          })).map((a) => <tr key={a.id}>
             <td><strong>{a.programmeLabel}</strong></td><td>{a.accreditingBody}</td><td>{a.referenceNumber ?? '—'}</td>
             <td><Badge tone={a.status === 'ACCREDITED' ? 'success' : a.status === 'EXPIRED' ? 'danger' : 'warning'}>{a.status}</Badge></td>
             <td>{a.expiresOn ?? '—'}</td><td>{a.nextReviewOn ?? '—'}</td>
@@ -1149,8 +1230,11 @@ export function AcademicGovernance() {
       {risks.length > 0 && <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Academic risk register</h4><p>{risks.length} risks</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Unit</th><th>Risk</th><th>Category</th><th>Severity</th><th>Status</th><th>Identified</th></tr></thead>
-          <tbody>{risks.map((r) => <tr key={r.id}>
+          <thead><tr><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Risk" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Category" sortKey="category" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Severity" sortKey="severity" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Identified" sortKey="identifiedOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead>
+          <tbody>{sortGovernanceRows(risks, sortKey, sortDirection, (row) => ({
+            unit: row.unitName, title: row.title, category: row.category, severity: row.severity,
+            status: row.status, identifiedOn: row.identifiedOn,
+          })).map((r) => <tr key={r.id}>
             <td>{r.unitName}</td><td><strong>{r.title}</strong><small>{r.mitigationPlan}</small></td>
             <td>{r.category}</td><td><Badge tone={r.severity === 'CRITICAL' || r.severity === 'HIGH' ? 'danger' : 'warning'}><AlertTriangle size={12} /> {r.severity}</Badge></td>
             <td>{r.status}</td><td>{r.identifiedOn}</td>
@@ -1181,8 +1265,10 @@ export function AcademicGovernance() {
           <label>Status<select name="status"><option value="PLANNED">Planned</option><option value="IN_PROGRESS">In progress</option><option value="COMPLETED">Completed</option><option value="APPROVED">Approved</option></select></label>
           <div className="modal-form-wide"><Button type="submit" size="sm">Add staff development record</Button></div>
         </form>
-        {staffDev.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Staff</th><th>Type</th><th>Title</th><th>Provider</th><th>Status</th></tr></thead><tbody>
-          {staffDev.map((d) => <tr key={d.id}><td>{d.staffName}</td><td>{d.recordType}</td><td>{d.title}</td><td>{d.providerOrInstitution ?? '—'}</td><td><Badge tone={d.status === 'COMPLETED' || d.status === 'APPROVED' ? 'success' : 'info'}>{d.status}</Badge></td></tr>)}
+        {staffDev.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Staff" sortKey="staff" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Title" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Provider" sortKey="provider" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead><tbody>
+          {sortGovernanceRows(staffDev, sortKey, sortDirection, (row) => ({
+            staff: row.staffName, type: row.recordType, title: row.title, provider: row.providerOrInstitution, status: row.status,
+          })).map((d) => <tr key={d.id}><td>{d.staffName}</td><td>{d.recordType}</td><td>{d.title}</td><td>{d.providerOrInstitution ?? '—'}</td><td><Badge tone={d.status === 'COMPLETED' || d.status === 'APPROVED' ? 'success' : 'info'}>{d.status}</Badge></td></tr>)}
         </tbody></table></div>}
       </Card>
     </>}
@@ -1314,8 +1400,10 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Academic advising cases ({advisingCases.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Unit</th><th>Type</th><th>Summary</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{advisingCases.length ? advisingCases.map((c) => <tr key={c.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Summary" sortKey="summary" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+          <tbody>{advisingCases.length ? sortGovernanceRows(advisingCases, sortKey, sortDirection, (row) => ({
+            student: row.studentLabel, unit: row.unitName, type: row.caseType, summary: row.summary, status: row.status,
+          })).map((c) => <tr key={c.id}>
             <td><strong>{c.studentLabel}</strong></td><td>{c.unitName}</td><td>{c.caseType}</td>
             <td>{c.summary}{c.recommendation && <small>{c.recommendation}</small>}</td>
             <td><Badge tone={c.status === 'RESOLVED' ? 'success' : c.status === 'ESCALATED' ? 'danger' : 'warning'}>{c.status}</Badge></td>
@@ -1327,8 +1415,11 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Academic partnerships ({partnerships.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Partner</th><th>Unit</th><th>Type</th><th>Scope</th><th>Dates</th><th>Status</th></tr></thead>
-          <tbody>{partnerships.length ? partnerships.map((p) => <tr key={p.id}>
+          <thead><tr><SortableTableHeader label="Partner" sortKey="partner" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Scope" sortKey="scope" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Start date" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead>
+          <tbody>{partnerships.length ? sortGovernanceRows(partnerships, sortKey, sortDirection, (row) => ({
+            partner: row.partnerName, unit: row.unitName, type: row.partnershipType, scope: row.scopeSummary,
+            startsOn: row.startsOn, status: row.status,
+          })).map((p) => <tr key={p.id}>
             <td><strong>{p.partnerName}</strong></td><td>{p.unitName}</td><td>{p.partnershipType}</td>
             <td>{p.scopeSummary}</td><td>{p.startsOn}{p.endsOn ? ` – ${p.endsOn}` : ''}</td>
             <td><Badge tone="success">{p.status}</Badge></td>
@@ -1340,8 +1431,10 @@ export function AcademicGovernance() {
         <Card className="live-table-card">
           <div className="table-card-head"><div><h4>Research publications ({publications.length})</h4></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Title</th><th>Lead author</th><th>Venue</th><th>Year</th><th>DOI / ISBN</th></tr></thead>
-            <tbody>{publications.length ? publications.map((pub) => <tr key={pub.id}>
+            <thead><tr><SortableTableHeader label="Title" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Lead author" sortKey="author" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Venue" sortKey="venue" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Year" sortKey="year" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>DOI / ISBN</th></tr></thead>
+            <tbody>{publications.length ? sortGovernanceRows(publications, sortKey, sortDirection, (row) => ({
+              title: row.title, author: row.leadName, venue: row.publicationVenue, year: row.publicationYear,
+            })).map((pub) => <tr key={pub.id}>
               <td><strong>{pub.title}</strong></td><td>{pub.leadName}</td><td>{pub.publicationVenue}</td>
               <td>{pub.publicationYear}</td><td>{pub.doiOrIsbn ?? '—'}</td>
             </tr>) : <TableEmptyRow colSpan={5} message="No research publications recorded." />}</tbody>
@@ -1350,8 +1443,11 @@ export function AcademicGovernance() {
         <Card className="live-table-card">
           <div className="table-card-head"><div><h4>Research funding requests ({fundingRequests.length})</h4></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Project</th><th>Funder</th><th>Amount</th><th>Status</th><th>Submitted</th></tr></thead>
-            <tbody>{fundingRequests.length ? fundingRequests.map((f) => <tr key={f.id}>
+            <thead><tr><SortableTableHeader label="Project" sortKey="project" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Funder" sortKey="funder" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="submittedOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead>
+            <tbody>{fundingRequests.length ? sortGovernanceRows(fundingRequests, sortKey, sortDirection, (row) => ({
+              project: row.projectTitle, funder: row.funderName, amount: row.requestedAmount,
+              status: row.status, submittedOn: row.submittedOn,
+            })).map((f) => <tr key={f.id}>
               <td><strong>{f.projectTitle}</strong><small>{f.applicantName}</small></td><td>{f.funderName}</td>
               <td>{f.currency} {f.requestedAmount.toLocaleString()}</td><td><Badge tone="info">{f.status}</Badge></td><td>{f.submittedOn}</td>
             </tr>) : <TableEmptyRow colSpan={5} message="No research funding requests submitted." />}</tbody>
@@ -1362,8 +1458,10 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Project defence schedules ({defences.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Unit</th><th>Date & time</th><th>Venue</th><th>Panel chair</th><th>Status</th></tr></thead>
-          <tbody>{defences.length ? defences.map((d) => <tr key={d.id}>
+          <thead><tr><SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Date & time" sortKey="scheduledAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Venue" sortKey="venue" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Panel chair" sortKey="chair" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /></tr></thead>
+          <tbody>{defences.length ? sortGovernanceRows(defences, sortKey, sortDirection, (row) => ({
+            unit: row.unitName, scheduledAt: row.scheduledAt, venue: row.venue, chair: row.panelChair, status: row.status,
+          })).map((d) => <tr key={d.id}>
             <td>{d.unitName}</td><td>{new Date(d.scheduledAt).toLocaleString()}</td><td>{d.venue}</td>
             <td>{d.panelChair ?? '—'}</td><td><Badge tone={d.status === 'COMPLETED' ? 'success' : 'info'}>{d.status}</Badge></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No project defences scheduled." />}</tbody>
@@ -1380,6 +1478,8 @@ function GovernanceCheck5TypedPanel() {
   const [reviews, setReviews] = useState<Awaited<ReturnType<typeof admissionsApi.governanceComplianceReviews>>>([])
   const [findings, setFindings] = useState<Awaited<ReturnType<typeof admissionsApi.governanceAuditFindings>>>([])
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -1396,6 +1496,36 @@ function GovernanceCheck5TypedPanel() {
   }, [reloadKey])
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+  }
+  const rows = sortTableRows([
+    ...actions.map((row) => ({
+      id: `act-${row.id}`, type: 'ACTION ITEM', title: row.title,
+      owner: `${row.owner} · Due ${row.dueDate}`, status: row.status,
+      categoryTone: 'info' as const, statusTone: 'warning' as const,
+      action: row.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceActionItemStatus(row.id, 'COMPLETED').then(() => { toast.success('Action item completed.'); refresh() })}>Complete</Button>,
+    })),
+    ...risks.map((row) => ({
+      id: `rsk-${row.id}`, type: 'RISK', title: row.riskTitle,
+      owner: row.mitigationPlan, status: row.status,
+      categoryTone: 'warning' as const, statusTone: 'info' as const,
+      action: row.status !== 'MITIGATED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceRiskStatus(row.id, 'MITIGATED').then(() => { toast.success('Risk marked mitigated.'); refresh() })}>Mark mitigated</Button>,
+    })),
+    ...reviews.map((row) => ({
+      id: `cmp-${row.id}`, type: 'COMPLIANCE', title: row.area,
+      owner: `Reviewed ${row.reviewDate}`, status: row.status,
+      categoryTone: 'purple' as const, statusTone: 'info' as const,
+      action: row.status !== 'COMPLIANT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceComplianceStatus(row.id, 'COMPLIANT').then(() => { toast.success('Marked compliant.'); refresh() })}>Mark compliant</Button>,
+    })),
+    ...findings.map((row) => ({
+      id: `fnd-${row.id}`, type: 'AUDIT FINDING', title: row.title,
+      owner: `Severity: ${row.severity}`, status: row.status,
+      categoryTone: 'danger' as const, statusTone: 'warning' as const,
+      action: row.status !== 'CLOSED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceAuditFindingStatus(row.id, 'CLOSED').then(() => { toast.success('Audit finding closed.'); refresh() })}>Close finding</Button>,
+    })),
+  ], (row) => row[sortKey as 'type' | 'title' | 'owner' | 'status'], sortDirection)
 
   return (
     <Card className="live-table-card">
@@ -1404,25 +1534,20 @@ function GovernanceCheck5TypedPanel() {
         <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Type</th><th>Title / Area</th><th>Owner / Detail</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Title / Area" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Owner / Detail" sortKey="owner" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Action</th>
+        </tr></thead>
         <tbody>
-          {actions.map((a) => <tr key={`act-${a.id}`}>
-            <td><Badge tone="info">ACTION ITEM</Badge></td><td><strong>{a.title}</strong></td><td>{a.owner} · Due {a.dueDate}</td><td><Badge tone="warning">{a.status}</Badge></td>
-            <td>{a.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceActionItemStatus(a.id, 'COMPLETED').then(() => { toast.success('Action item completed.'); refresh() })}>Complete</Button>}</td>
+          {rows.map((row) => <tr key={row.id}>
+            <td><Badge tone={row.categoryTone}>{row.type}</Badge></td>
+            <td><strong>{row.title}</strong></td><td>{row.owner}</td>
+            <td><Badge tone={row.statusTone}>{row.status}</Badge></td><td>{row.action}</td>
           </tr>)}
-          {risks.map((r) => <tr key={`rsk-${r.id}`}>
-            <td><Badge tone="warning">RISK</Badge></td><td><strong>{r.riskTitle}</strong></td><td>{r.mitigationPlan}</td><td><Badge tone="info">{r.status}</Badge></td>
-            <td>{r.status !== 'MITIGATED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceRiskStatus(r.id, 'MITIGATED').then(() => { toast.success('Risk marked mitigated.'); refresh() })}>Mark mitigated</Button>}</td>
-          </tr>)}
-          {reviews.map((c) => <tr key={`cmp-${c.id}`}>
-            <td><Badge tone="purple">COMPLIANCE</Badge></td><td><strong>{c.area}</strong></td><td>Reviewed {c.reviewDate}</td><td><Badge tone="info">{c.status}</Badge></td>
-            <td>{c.status !== 'COMPLIANT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceComplianceStatus(c.id, 'COMPLIANT').then(() => { toast.success('Marked compliant.'); refresh() })}>Mark compliant</Button>}</td>
-          </tr>)}
-          {findings.map((f) => <tr key={`fnd-${f.id}`}>
-            <td><Badge tone="danger">AUDIT FINDING</Badge></td><td><strong>{f.title}</strong></td><td>Severity: {f.severity}</td><td><Badge tone="warning">{f.status}</Badge></td>
-            <td>{f.status !== 'CLOSED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceAuditFindingStatus(f.id, 'CLOSED').then(() => { toast.success('Audit finding closed.'); refresh() })}>Close finding</Button>}</td>
-          </tr>)}
-          {actions.length === 0 && risks.length === 0 && reviews.length === 0 && findings.length === 0 && <TableEmptyRow colSpan={5} message="No governance action items, risks, compliance reviews, or audit findings recorded." />}
+          {rows.length === 0 && <TableEmptyRow colSpan={5} message="No governance action items, risks, compliance reviews, or audit findings recorded." />}
         </tbody>
       </table></div>
     </Card>

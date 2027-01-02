@@ -66,15 +66,25 @@ public class SystemSecurityController {
     public Page<AccountSecurityResponse> accounts(
         @RequestParam(required = false) String query,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "25") int size
+        @RequestParam(defaultValue = "25") int size,
+        @RequestParam(defaultValue = "name") String sort,
+        @RequestParam(defaultValue = "asc") String direction
     ) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
+        Sort.Direction sortDirection = parseDirection(direction);
+        Sort accountSort = switch (sort) {
+            case "name" -> Sort.by(new Sort.Order(sortDirection, "lastName"),
+                new Sort.Order(sortDirection, "firstName"));
+            case "email" -> Sort.by(new Sort.Order(sortDirection, "email"));
+            case "status" -> Sort.by(new Sort.Order(sortDirection, "active"));
+            default -> throw new IllegalArgumentException("Unsupported account sort field");
+        };
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalized = query == null || query.isBlank() ? null : query.trim();
         return users.searchByInstitution(institutionId, normalized,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "lastName", "firstName")))
+                PageRequest.of(page, size, accountSort))
             .map(user -> toAccountSecurityResponse(user, institutionId));
     }
 
@@ -200,11 +210,19 @@ public class SystemSecurityController {
         @RequestParam(required = false) String outcome,
         @RequestParam(required = false) String accountQuery,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "25") int size
+        @RequestParam(defaultValue = "25") int size,
+        @RequestParam(defaultValue = "time") String sort,
+        @RequestParam(defaultValue = "desc") String direction
     ) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
+        Sort.Direction sortDirection = parseDirection(direction);
+        Sort eventSort = switch (sort) {
+            case "time" -> Sort.by(sortDirection, "occurredAt");
+            case "event" -> Sort.by(sortDirection, "action");
+            default -> throw new IllegalArgumentException("Unsupported security event sort field");
+        };
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("Start date must be on or before end date");
         }
@@ -218,29 +236,23 @@ public class SystemSecurityController {
         String normalizedAccount = accountQuery == null || accountQuery.isBlank() ? null : accountQuery.trim();
         if (normalizedAccount == null) {
             Page<AuditEvent> result = auditEvents.searchSecurityEvents(
-                institutionId, actions, fromInstant, toInstant, PageRequest.of(page, size));
+                institutionId, actions, fromInstant, toInstant, PageRequest.of(page, size, eventSort));
             java.util.Map<UUID, String> accountLabels = loadAccountLabels(institutionId, result.getContent());
             return result.map(event -> toSecurityEventResponse(event, accountLabels));
         }
-        java.util.Set<UUID> matchedAccountIds = users
-            .searchByInstitution(institutionId, normalizedAccount, org.springframework.data.domain.Pageable.unpaged())
-            .getContent().stream().map(UserAccount::getId).collect(java.util.stream.Collectors.toSet());
-        String lower = normalizedAccount.toLowerCase(java.util.Locale.ROOT);
-        List<AuditEvent> candidates = auditEvents.searchSecurityEvents(
-            institutionId, actions, fromInstant, toInstant, PageRequest.of(0, 500)).getContent();
-        List<AuditEvent> filtered = candidates.stream().filter(event ->
-            (event.getActorUserId() != null && matchedAccountIds.contains(event.getActorUserId()))
-            || (event.getResourceId() != null && event.getResourceId().toLowerCase(java.util.Locale.ROOT).contains(lower))
-            || (event.getDetails() != null && event.getDetails().toLowerCase(java.util.Locale.ROOT).contains(lower))
-        ).toList();
-        int fromIndex = Math.min(page * size, filtered.size());
-        int toIndex = Math.min(fromIndex + size, filtered.size());
-        List<AuditEvent> slice = filtered.subList(fromIndex, toIndex);
-        java.util.Map<UUID, String> accountLabels = loadAccountLabels(institutionId, slice);
-        return new org.springframework.data.domain.PageImpl<>(
-            slice.stream().map(event -> toSecurityEventResponse(event, accountLabels)).toList(),
-            PageRequest.of(page, size),
-            filtered.size());
+        Page<AuditEvent> result = auditEvents.searchSecurityEventsByAccountQuery(
+            institutionId, actions, fromInstant, toInstant, normalizedAccount,
+            PageRequest.of(page, size, eventSort));
+        java.util.Map<UUID, String> accountLabels = loadAccountLabels(institutionId, result.getContent());
+        return result.map(event -> toSecurityEventResponse(event, accountLabels));
+    }
+
+    private static Sort.Direction parseDirection(String direction) {
+        try {
+            return Sort.Direction.fromString(direction);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Direction must be asc or desc");
+        }
     }
 
     private List<String> resolveSecurityActions(String eventType, String outcome) {

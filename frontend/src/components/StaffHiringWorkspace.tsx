@@ -9,7 +9,7 @@ import {
   type ApiStaffHiringVacancy,
 } from '../admissions-api'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, TableEmptyRow } from './ui'
+import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, sortTableRows, type TableSortDirection } from './ui'
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Staff hiring data could not be loaded.'
@@ -25,6 +25,10 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
   const [roleAssignmentFor, setRoleAssignmentFor] = useState<ApiStaffHiringApplication | null>(null)
   const [vacancyOpen, setVacancyOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [vacancySortKey, setVacancySortKey] = useState<'title' | 'employmentType' | 'closesOn' | 'status'>('title')
+  const [vacancySortDirection, setVacancySortDirection] = useState<TableSortDirection>('ascending')
+  const [applicationSortKey, setApplicationSortKey] = useState<'candidate' | 'vacancyTitle' | 'status'>('candidate')
+  const [applicationSortDirection, setApplicationSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -42,6 +46,19 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
   }, [reloadKey])
 
   const refresh = () => setReloadKey((key) => key + 1)
+  const sortedVacancies = sortTableRows(vacancies, (vacancy) => vacancy[vacancySortKey], vacancySortDirection)
+  const sortedApplications = sortTableRows(applications, (application) => applicationSortKey === 'candidate'
+    ? `${application.firstName} ${application.lastName}` : application[applicationSortKey], applicationSortDirection)
+  const sortVacanciesBy = (key: string) => {
+    const nextKey = key as typeof vacancySortKey
+    if (vacancySortKey === nextKey) setVacancySortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setVacancySortKey(nextKey); setVacancySortDirection('ascending') }
+  }
+  const sortApplicationsBy = (key: string) => {
+    const nextKey = key as typeof applicationSortKey
+    if (applicationSortKey === nextKey) setApplicationSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setApplicationSortKey(nextKey); setApplicationSortDirection('ascending') }
+  }
 
   const createVacancy = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -184,10 +201,15 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
         <div><h4>Vacancies ({vacancies.length})</h4><p>Publish roles to accept candidate applications.</p></div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Role</th><th>Employment</th><th>Closes</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Role" sortKey="title" activeSortKey={vacancySortKey} direction={vacancySortDirection} onSort={sortVacanciesBy} />
+          <SortableTableHeader label="Employment" sortKey="employmentType" activeSortKey={vacancySortKey} direction={vacancySortDirection} onSort={sortVacanciesBy} />
+          <SortableTableHeader label="Closes" sortKey="closesOn" activeSortKey={vacancySortKey} direction={vacancySortDirection} onSort={sortVacanciesBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={vacancySortKey} direction={vacancySortDirection} onSort={sortVacanciesBy} />
+          <th>Action</th></tr></thead>
         <tbody>{loading ? <TableEmptyRow colSpan={5} message="Loading vacancies…" /> : vacancies.length === 0
           ? <TableEmptyRow colSpan={5} message="No vacancies have been created." />
-          : vacancies.map((vacancy) => <tr key={vacancy.id}>
+          : sortedVacancies.map((vacancy) => <tr key={vacancy.id}>
             <td><strong>{vacancy.title}</strong><small>{vacancy.department ?? 'No academic unit specified'}</small></td>
             <td>{vacancy.employmentType}</td><td>{vacancy.closesOn}</td>
             <td><Badge tone={vacancy.status === 'OPEN' ? 'success' : vacancy.status === 'DRAFT' ? 'warning' : 'neutral'}>{vacancy.status}</Badge></td>
@@ -202,10 +224,15 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
         <div><h4>Applications ({applications.length})</h4><p>Review, shortlist, interview, and issue offers with contract terms.</p></div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Candidate</th><th>Vacancy</th><th>Application</th><th>Stage</th><th>Action</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Candidate" sortKey="candidate" activeSortKey={applicationSortKey} direction={applicationSortDirection} onSort={sortApplicationsBy} />
+          <SortableTableHeader label="Vacancy" sortKey="vacancyTitle" activeSortKey={applicationSortKey} direction={applicationSortDirection} onSort={sortApplicationsBy} />
+          <th>Application</th>
+          <SortableTableHeader label="Stage" sortKey="status" activeSortKey={applicationSortKey} direction={applicationSortDirection} onSort={sortApplicationsBy} />
+          <th>Action</th></tr></thead>
         <tbody>{loading ? <TableEmptyRow colSpan={5} message="Loading applications…" /> : applications.length === 0
           ? <TableEmptyRow colSpan={5} message="No candidate applications yet." />
-          : applications.map((application) => <tr key={application.id}>
+          : sortedApplications.map((application) => <tr key={application.id}>
             <td><strong>{application.firstName} {application.lastName}</strong><small>{application.email}{application.phone ? ` · ${application.phone}` : ''}</small></td>
             <td>{application.vacancyTitle}</td>
             <td><details><summary>View cover letter</summary><p>{application.coverLetter}</p></details></td>

@@ -2712,11 +2712,12 @@ export const admissionsApi = {
     status: ApiStudentStatus | '',
     page = 0,
     size = 25,
-    sort = 'studentNumber,asc',
+    sort: string | string[] = 'lastName,asc',
     filters: { programmeId?: string; campusId?: string; admissionYear?: number } = {},
     signal?: AbortSignal,
   ) {
-    const params = new URLSearchParams({ page: String(page), size: String(size), sort })
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    for (const order of Array.isArray(sort) ? sort : [sort]) params.append('sort', order)
     if (query.trim()) params.set('query', query.trim())
     if (status) params.set('status', status)
     if (filters.programmeId) params.set('programmeId', filters.programmeId)
@@ -2790,8 +2791,12 @@ export const admissionsApi = {
     size = 25,
     filters?: { academicUnitId?: string; employmentType?: string; employmentStatus?: string; roleName?: string },
     signal?: AbortSignal,
+    sortKey = 'name',
+    sortDirection = 'ascending',
   ) {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
+    params.set('sort', sortKey)
+    params.set('direction', sortDirection === 'ascending' ? 'asc' : 'desc')
     if (query.trim()) params.set('query', query.trim())
     if (filters?.academicUnitId) params.set('academicUnitId', filters.academicUnitId)
     if (filters?.employmentType) params.set('employmentType', filters.employmentType)
@@ -3040,11 +3045,13 @@ export const admissionsApi = {
   roleHistory(name:string) {
     return request<ApiIdentityAuditHistory[]>(`/identity/roles/${encodeURIComponent(name)}/history`)
   },
-  identityUsers(query='',page=0,size=50,filters?:{active?:boolean;roleName?:string}) {
+  identityUsers(query='',page=0,size=50,filters?:{active?:boolean;roleName?:string},sort:'name'|'email'|'status'='name',direction:'asc'|'desc'='asc') {
     const params = new URLSearchParams({page:String(page),size:String(size)})
     if (query.trim()) params.set('query',query.trim())
     if (filters?.active !== undefined) params.set('active', String(filters.active))
     if (filters?.roleName) params.set('roleName', filters.roleName)
+    params.set('sort', sort)
+    params.set('direction', direction)
     return request<ApiPage<ApiIdentityUser>>(`/identity/users?${params}`)
   },
   updateIdentityUserRoles(id:string,payload:{
@@ -4544,15 +4551,19 @@ export const admissionsApi = {
       method:'POST',body:JSON.stringify({approved,reason}),
     })
   },
-  securityAccounts(query = '', page = 0, size = 25) {
+  securityAccounts(query = '', page = 0, size = 25, sort:'name'|'email'|'status'='name', direction:'asc'|'desc'='asc') {
     const params = pageParams(page, size)
     if (query.trim()) params.set('query', query.trim())
+    params.set('sort', sort)
+    params.set('direction', direction)
     return request<ApiPage<ApiSecurityAccount>>(`/administration/security/accounts?${params}`)
   },
   securityEvents(
     page = 0,
     size = 25,
     filters?: { from?: string; to?: string; eventType?: string; outcome?: string; accountQuery?: string },
+    sort:'time'|'event'='time',
+    direction:'asc'|'desc'='desc',
   ) {
     const params = pageParams(page, size)
     if (filters?.from) params.set('from', filters.from)
@@ -4560,6 +4571,8 @@ export const admissionsApi = {
     if (filters?.eventType) params.set('eventType', filters.eventType)
     if (filters?.outcome) params.set('outcome', filters.outcome)
     if (filters?.accountQuery?.trim()) params.set('accountQuery', filters.accountQuery.trim())
+    params.set('sort', sort)
+    params.set('direction', direction)
     return request<ApiPage<ApiSecurityEvent>>(`/administration/security/events?${params}`)
   },
   securitySessions(accountId:string) {
@@ -4606,8 +4619,10 @@ export const admissionsApi = {
   auditFilters() {
     return request<ApiAuditFilterOptions>('/audit/filters')
   },
-  auditEvents(query = '', page = 0, size = 25, filters:ApiAuditFilters = {}) {
+  auditEvents(query = '', page = 0, size = 25, filters:ApiAuditFilters = {}, sortKey = 'occurredAt', sortDirection = 'descending') {
     const params = pageParams(page, size)
+    params.set('sort', sortKey)
+    params.set('direction', sortDirection === 'ascending' ? 'asc' : 'desc')
     if (query.trim()) params.set('query', query.trim())
     if (filters.actor?.trim()) params.set('actor', filters.actor.trim())
     if (filters.action) params.set('action', filters.action)

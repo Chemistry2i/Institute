@@ -4,7 +4,7 @@ import { Check, ClipboardCheck, Plus, RefreshCw, Send, ShieldCheck, X } from 'lu
 import { admissionsApi, type ApiEligibilityCriteria, type ApiEligibilityCriteriaPayload, type ApiGovernanceScope, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyState, ErrorState, ExportMenu, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, ExportMenu, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 const schemes = [
@@ -72,6 +72,8 @@ export function AdmissionCriteriaWorkspacePage() {
   const [search, setSearch] = useState('')
   const [selectedProgramme, setSelectedProgramme] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [sortKey, setSortKey] = useState<'programme' | 'route' | 'version' | 'workflowStatus' | 'proposedAt'>('programme')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [proposals, setProposals] = useState<ApiEligibilityCriteria[]>([])
@@ -140,7 +142,18 @@ export function AdmissionCriteriaWorkspacePage() {
         && (statusFilter === 'ALL' || proposal.workflowStatus === statusFilter)
     })
   }, [programmeById, proposals, search, selectedProgramme, statusFilter])
-  const visibleProposals = filteredProposals.slice(page * pageSize, (page + 1) * pageSize)
+  const sortedProposals = sortTableRows(filteredProposals, (proposal) => {
+    if (sortKey === 'programme') return programmeById.get(proposal.programmeId)?.name ?? proposal.programmeId
+    if (sortKey === 'route') return schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme
+    return proposal[sortKey]
+  }, sortDirection)
+  const visibleProposals = sortedProposals.slice(page * pageSize, (page + 1) * pageSize)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+    setPage(0)
+  }
   const clearFilters = () => {
     setSearch('')
     setSelectedProgramme('')
@@ -304,7 +317,13 @@ export function AdmissionCriteriaWorkspacePage() {
           </div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Programme</th><th>Route</th><th>Version</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>
+          <thead><tr>
+            <SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Route" sortKey="route" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Version" sortKey="version" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Status" sortKey="workflowStatus" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Updated" sortKey="proposedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <th>Action</th></tr></thead>
           <tbody>{visibleProposals.length ? visibleProposals.map((proposal) => <tr key={proposal.id}>
             <td>{programmeById.get(proposal.programmeId)?.name ?? proposal.programmeId}</td>
             <td>{schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme}</td>

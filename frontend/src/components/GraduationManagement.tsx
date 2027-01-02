@@ -18,7 +18,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { PhoneNumberInput } from './PhoneNumberInput'
 
@@ -279,15 +279,32 @@ function CandidateTable({ rows, canManage, ceremonies, onView, clearanceView = f
   onAssign: (row: ApiGraduationCandidate) => void; onGraduate: (row: ApiGraduationCandidate) => void
 }) {
   const candidates = rows.filter((row) => row.studentStatus !== 'GRADUATED')
+  const [sortKey, setSortKey] = useState<'studentName' | 'programmeName' | 'academicClearance' | 'financeCleared' | 'libraryCleared' | 'ceremonyName' | 'readyToGraduate'>('studentName')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedCandidates = sortTableRows(candidates, (row) => {
+    if (sortKey === 'financeCleared' || sortKey === 'libraryCleared' || sortKey === 'readyToGraduate') return row[sortKey] ? 'Yes' : 'No'
+    return row[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div>
     <h4>{clearanceView ? 'Graduation clearances' : 'Graduation candidates'}</h4>
     <p>{clearanceView ? 'Academic decisions are recorded; finance and library checks use live institutional records.' :
       'Candidates are drawn from students whose completion status has been approved.'}</p>
   </div></div>
     {candidates.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Candidate</th><th>Programme / cohort</th><th>Academic</th><th>Finance</th><th>Library</th>
-      <th>Ceremony / seat</th><th>Readiness</th><th>Actions</th>
-    </tr></thead><tbody>{candidates.map((row) => {
+      <SortableTableHeader label="Candidate" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Programme / cohort" sortKey="programmeName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Academic" sortKey="academicClearance" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Finance" sortKey="financeCleared" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Library" sortKey="libraryCleared" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Ceremony / seat" sortKey="ceremonyName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Readiness" sortKey="readyToGraduate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedCandidates.map((row) => {
       const completedCeremony = row.ceremonyStatus === 'COMPLETED'
       const canRequestGraduation = row.readyToGraduate
       const awaitingApproval = row.graduationRequestStatus === 'PENDING'
@@ -352,11 +369,24 @@ function CeremonyTable({ rows, canManage, onView, onEdit, onUpdate }: {
   rows: ApiGraduationCeremony[]; canManage: boolean; onView: (row: ApiGraduationCeremony) => void; onEdit: (row: ApiGraduationCeremony) => void
   onUpdate: (row: ApiGraduationCeremony, status: ApiGraduationCeremonyStatus) => void
 }) {
+  const [sortKey, setSortKey] = useState<'name' | 'ceremonyDate' | 'venue' | 'candidateCount' | 'status'>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Ceremony schedule</h4>
     <p>Plan event details, confirm arrangements, and complete ceremonies after they take place.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Event</th><th>Date</th><th>Venue</th><th>Candidates</th><th>Status</th><th>Actions</th>
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Event" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Date" sortKey="ceremonyDate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Venue" sortKey="venue" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Candidates" sortKey="candidateCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.name}</strong><small>{row.notes || 'No planning notes'}</small></td>
       <td>{dateLabel(row.ceremonyDate)}</td><td>{row.venue}</td><td>{row.candidateCount}</td>
       <td><StatusBadge status={row.status} /></td>
@@ -413,12 +443,29 @@ function AlumniTable({ rows, canManage, onView, onEdit, onEngagement }: {
   rows: ApiGraduationAlumni[]; canManage: boolean; onView: (row: ApiGraduationAlumni) => void; onEdit: (row: ApiGraduationAlumni) => void
   onEngagement: (row: ApiGraduationAlumni) => void
 }) {
+  const [sortKey, setSortKey] = useState<'graduateName' | 'programmeName' | 'graduatedOn' | 'career' | 'preferredEmail' | 'contactConsent'>('graduateName')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => {
+    if (sortKey === 'career') return `${row.currentEmployer ?? ''} ${row.occupation ?? ''} ${row.city ?? ''}`
+    if (sortKey === 'contactConsent') return row.contactConsent ? 'Consented' : 'Not consented'
+    return row[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Alumni directory</h4>
     <p>Graduate profiles, contact consent, career information, and engagement history.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Graduate</th><th>Award programme</th><th>Graduated</th><th>Career / location</th>
-      <th>Contact</th><th>Consent</th><th>Actions</th>
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Graduate" sortKey="graduateName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Award programme" sortKey="programmeName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Graduated" sortKey="graduatedOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Career / location" sortKey="career" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Contact" sortKey="preferredEmail" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Consent" sortKey="contactConsent" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.graduateName}</strong><small>{row.studentNumber}</small></td>
       <td>{row.programmeName}</td><td>{dateLabel(row.graduatedOn)}</td>
       <td>{row.currentEmployer || 'Employer not recorded'}<small>{[row.occupation, row.city].filter(Boolean).join(' · ') || 'Career details not recorded'}</small></td>
@@ -802,6 +849,8 @@ function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'name' | 'region' | 'members' | 'status'>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -818,6 +867,14 @@ function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
   }, [reloadKey])
 
   const refresh = () => setReloadKey((key) => key + 1)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key as typeof sortKey); setSortDirection('ascending') }
+  }
+  const sortedChapters = sortTableRows(chapters, (chapter) => ({
+    name: chapter.name, region: chapter.region, members: chapter.memberCount,
+    status: chapter.active ? 'Active' : 'Inactive',
+  }[sortKey]), sortDirection)
   const profileLabel = (profileId: string) => {
     const profile = profiles.find((row) => row.id === profileId)
     return profile ? `${profile.email ?? profile.studentId.slice(0, 8)} · ${profile.programmeName} (${profile.graduationYear})` : profileId.slice(0, 8)
@@ -886,8 +943,14 @@ function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
       <div className="live-form-actions"><Button type="submit"><Plus size={14} /> Create chapter</Button></div>
     </form>}
     {chapters.length ? <div className="table-responsive"><table className="data-table live-data-table">
-      <thead><tr><th>Chapter</th><th>Region</th><th>Members</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody>{chapters.map((chapter) => <Fragment key={chapter.id}>
+      <thead><tr>
+        <SortableTableHeader label="Chapter" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Region" sortKey="region" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Members" sortKey="members" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <th>Action</th>
+      </tr></thead>
+      <tbody>{sortedChapters.map((chapter) => <Fragment key={chapter.id}>
         <tr>
           <td><strong>{chapter.name}</strong>{chapter.description && <small>{chapter.description}</small>}</td>
           <td>{chapter.region ?? '—'}</td>

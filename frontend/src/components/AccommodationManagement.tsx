@@ -18,7 +18,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'residences' | 'applications' | 'allocations' | 'maintenance'
@@ -225,6 +225,14 @@ function Overview({ overview, residences, applications, allocations, maintenance
   allocations: ApiAccommodationAllocation[]
   maintenance: ApiAccommodationMaintenance[]
 }) {
+  const [sortKey, setSortKey] = useState<'name' | 'location' | 'roomCount' | 'totalBeds' | 'occupiedBeds' | 'availableBeds' | 'active'>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key as typeof sortKey); setSortDirection('ascending') }
+  }
+  const sortedResidences = sortTableRows(residences, (residence) => sortKey === 'active'
+    ? residence.active ? 'Active' : 'Inactive' : residence[sortKey], sortDirection)
   const occupancyPercent = overview && overview.totalBeds > 0
     ? Math.round((overview.occupiedBeds / overview.totalBeds) * 100)
     : 0
@@ -265,8 +273,16 @@ function Overview({ overview, residences, applications, allocations, maintenance
     )}
     <div className="accommodation-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h4>Residence occupancy</h4><p>Live capacity and available bed counts.</p></div></div>
-        {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Beds</th><th>Occupied</th><th>Available</th><th>Status</th></tr></thead><tbody>
-          {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td></tr>)}
+        {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+          <SortableTableHeader label="Residence" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Rooms" sortKey="roomCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Beds" sortKey="totalBeds" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Occupied" sortKey="occupiedBeds" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Available" sortKey="availableBeds" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="active" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        </tr></thead><tbody>
+          {sortedResidences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td></tr>)}
         </tbody></table></div> : <EmptyState>No residences are configured yet.</EmptyState>}
       </Card>
       <Card className="module-table-card"><div className="table-card-head"><div><h4>Pending housing requests</h4><p>Oldest submissions first, with elapsed waiting time.</p></div></div>
@@ -283,18 +299,53 @@ function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEd
   onEditResidence: (residence: ApiAccommodationResidence) => void; onEditRoom: (room: ApiAccommodationRoom) => void
   onToggleResidence: (residence: ApiAccommodationResidence) => void; onToggleRoom: (room: ApiAccommodationRoom) => void
 }) {
+  const [residenceSortKey, setResidenceSortKey] = useState<'name' | 'location' | 'roomCount' | 'totalBeds' | 'occupiedBeds' | 'availableBeds' | 'active'>('name')
+  const [residenceSortDirection, setResidenceSortDirection] = useState<TableSortDirection>('ascending')
+  const [roomSortKey, setRoomSortKey] = useState<'roomNumber' | 'residenceName' | 'roomType' | 'capacity' | 'occupiedBeds' | 'availableBeds' | 'feePerPeriod' | 'active'>('roomNumber')
+  const [roomSortDirection, setRoomSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedResidences = sortTableRows(residences, (residence) => residenceSortKey === 'active'
+    ? residence.active ? 'Active' : 'Inactive' : residence[residenceSortKey], residenceSortDirection)
+  const sortedRooms = sortTableRows(rooms, (room) => roomSortKey === 'active'
+    ? room.active ? 'Active' : 'Inactive' : room[roomSortKey], roomSortDirection)
+  const sortResidenceBy = (key: string) => {
+    const nextKey = key as typeof residenceSortKey
+    if (residenceSortKey === nextKey) setResidenceSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setResidenceSortKey(nextKey); setResidenceSortDirection('ascending') }
+  }
+  const sortRoomBy = (key: string) => {
+    const nextKey = key as typeof roomSortKey
+    if (roomSortKey === nextKey) setRoomSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setRoomSortKey(nextKey); setRoomSortDirection('ascending') }
+  }
   return <div className="accommodation-inventory">
     <Card className="module-table-card"><div className="table-card-head"><div><h4>Residences</h4><p>Institution residences and live capacity.</p></div></div>
-      {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
-        {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
+      {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+        <SortableTableHeader label="Residence" sortKey="name" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Location" sortKey="location" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Rooms" sortKey="roomCount" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Capacity" sortKey="totalBeds" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Occupied" sortKey="occupiedBeds" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Available" sortKey="availableBeds" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        <SortableTableHeader label="Status" sortKey="active" activeSortKey={residenceSortKey} direction={residenceSortDirection} onSort={sortResidenceBy} />
+        {canWrite && <th />}</tr></thead><tbody>
+        {sortedResidences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
           { label: 'Edit residence', icon: Pencil, onClick: () => onEditResidence(residence) },
           { label: residence.active ? 'Deactivate residence' : 'Activate residence', icon: Power, tone: residence.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${residence.active ? 'deactivate' : 'activate'} ${residence.name}?`, onClick: () => onToggleResidence(residence) },
         ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No residences are configured.</EmptyState>}
     </Card>
     <Card className="module-table-card"><div className="table-card-head"><div><h4>Rooms & beds</h4><p>Room-level capacity, rates, and availability.</p></div></div>
-      {rooms.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Room</th><th>Residence</th><th>Type</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Rate / period</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
-        {rooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
+      {rooms.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+        <SortableTableHeader label="Room" sortKey="roomNumber" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Residence" sortKey="residenceName" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Type" sortKey="roomType" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Capacity" sortKey="capacity" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Occupied" sortKey="occupiedBeds" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Available" sortKey="availableBeds" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Rate / period" sortKey="feePerPeriod" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        <SortableTableHeader label="Status" sortKey="active" activeSortKey={roomSortKey} direction={roomSortDirection} onSort={sortRoomBy} />
+        {canWrite && <th />}</tr></thead><tbody>
+        {sortedRooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
           { label: 'Edit room', icon: Pencil, onClick: () => onEditRoom(room) },
           { label: room.active ? 'Deactivate room' : 'Activate room', icon: Power, tone: room.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${room.active ? 'deactivate' : 'activate'} room ${room.roomNumber}?`, onClick: () => onToggleRoom(room) },
         ]} /></td>}</tr>)}
@@ -307,9 +358,24 @@ function ApplicationQueue({ applications, canWrite, onAllocate, onReject }: {
   applications: ApiAccommodationApplication[]; canWrite: boolean
   onAllocate: (application: ApiAccommodationApplication) => void; onReject: (application: ApiAccommodationApplication) => void
 }) {
+  const [sortKey, setSortKey] = useState<'reference' | 'studentName' | 'academicYear' | 'preferredResidenceName' | 'requestNote' | 'status'>('reference')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedApplications = sortTableRows(applications, (application) => application[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Housing applications</h4><p>Review student requests and assign a room or record a decision.</p></div></div>
-    {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Academic period</th><th>Preference</th><th>Request</th><th>Status</th><th>Decision</th>{canWrite && <th>Actions</th>}</tr></thead><tbody>
-      {applications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td className="accommodation-note">{application.requestNote}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? '—'}</td>{canWrite && <td>{application.status === 'PENDING' ? <TableRowActions actions={[{ label: 'Allocate room', icon: Check, tone: 'success', onClick: () => onAllocate(application) }, { label: 'Reject application', icon: X, tone: 'danger', onClick: () => onReject(application) }]} /> : application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td>}</tr>)}
+    {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Reference" sortKey="reference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Academic period" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Preference" sortKey="preferredResidenceName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Request" sortKey="requestNote" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Decision</th>{canWrite && <th>Actions</th>}</tr></thead><tbody>
+      {sortedApplications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td className="accommodation-note">{application.requestNote}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? '—'}</td>{canWrite && <td>{application.status === 'PENDING' ? <TableRowActions actions={[{ label: 'Allocate room', icon: Check, tone: 'success', onClick: () => onAllocate(application) }, { label: 'Reject application', icon: X, tone: 'danger', onClick: () => onReject(application) }]} /> : application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td>}</tr>)}
     </tbody></table></div> : <EmptyState>No housing applications have been submitted.</EmptyState>}
   </Card>
 }
@@ -320,6 +386,14 @@ function AllocationList({ allocations, canManage, onStatusChanged, onView }: {
   onView: (allocation: ApiAccommodationAllocation) => void
 }) {
   const [busyId, setBusyId] = useState('')
+  const [sortKey, setSortKey] = useState<'studentName' | 'residenceName' | 'academicYear' | 'checkInDate' | 'status'>('studentName')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedAllocations = sortTableRows(allocations, (allocation) => allocation[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   const changeStatus = async (allocation: ApiAccommodationAllocation, checkIn: boolean) => {
     setBusyId(allocation.id)
     try {
@@ -333,8 +407,14 @@ function AllocationList({ allocations, canManage, onStatusChanged, onView }: {
     } finally { setBusyId('') }
   }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Room allocations</h4><p>Resident assignment dates, room, and occupancy status.</p></div></div>
-    {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Residence / room</th><th>Academic year</th><th>Stay</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {allocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td><TableRowActions actions={[
+    {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Residence / room" sortKey="residenceName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Stay" sortKey="checkInDate" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th></tr></thead><tbody>
+      {sortedAllocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td><TableRowActions actions={[
         { label: 'View allocation details', icon: Eye, onClick: () => onView(allocation) },
         ...(canManage && allocation.status === 'RESERVED' ? [{ label: 'Check in resident', icon: Check, onClick: () => void changeStatus(allocation, true), disabled: busyId === allocation.id }] : []),
         ...(canManage && allocation.status === 'CHECKED_IN' ? [{ label: 'Check out resident', icon: X, onClick: () => void changeStatus(allocation, false), disabled: busyId === allocation.id }] : []),
@@ -535,9 +615,24 @@ function MaintenanceList({ requests, canWrite, onUpdate }: {
   requests: ApiAccommodationMaintenance[]; canWrite: boolean
   onUpdate: (request: ApiAccommodationMaintenance) => void
 }) {
+  const [sortKey, setSortKey] = useState<'residenceName' | 'title' | 'priority' | 'status' | 'createdAt' | 'resolutionNote'>('residenceName')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRequests = sortTableRows(requests, (request) => request[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Residence maintenance</h4><p>Track reported issues through resolution and closure.</p></div></div>
-    {requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence / room</th><th>Issue</th><th>Priority</th><th>Status</th><th>Reported</th><th>Resolution</th>{canWrite && <th />}</tr></thead><tbody>
-      {requests.map((request) => <tr key={request.id}><td>{request.residenceName}<small>Room {request.roomNumber}</small></td><td><strong>{request.title}</strong><small className="accommodation-note">{request.description}</small></td><td><Badge tone={request.priority === 'URGENT' || request.priority === 'HIGH' ? 'danger' : 'neutral'}>{request.priority.toLowerCase()}</Badge></td><td><Badge tone={request.status === 'RESOLVED' ? 'success' : request.status === 'CANCELLED' ? 'neutral' : 'warning'}>{request.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td>{new Date(request.createdAt).toLocaleDateString()}</td><td>{request.resolutionNote ?? '—'}</td>{canWrite && <td>{!['RESOLVED', 'CANCELLED'].includes(request.status) && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(request)}>Update</Button>}</td>}</tr>)}
+    {requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Residence / room" sortKey="residenceName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Issue" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Priority" sortKey="priority" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Reported" sortKey="createdAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Resolution" sortKey="resolutionNote" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      {canWrite && <th />}</tr></thead><tbody>
+      {sortedRequests.map((request) => <tr key={request.id}><td>{request.residenceName}<small>Room {request.roomNumber}</small></td><td><strong>{request.title}</strong><small className="accommodation-note">{request.description}</small></td><td><Badge tone={request.priority === 'URGENT' || request.priority === 'HIGH' ? 'danger' : 'neutral'}>{request.priority.toLowerCase()}</Badge></td><td><Badge tone={request.status === 'RESOLVED' ? 'success' : request.status === 'CANCELLED' ? 'neutral' : 'warning'}>{request.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td>{new Date(request.createdAt).toLocaleDateString()}</td><td>{request.resolutionNote ?? '—'}</td>{canWrite && <td>{!['RESOLVED', 'CANCELLED'].includes(request.status) && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(request)}>Update</Button>}</td>}</tr>)}
     </tbody></table></div> : <EmptyState>No maintenance requests have been reported.</EmptyState>}
   </Card>
 }

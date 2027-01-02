@@ -134,8 +134,15 @@ public class StudentService {
         boolean fullTextQuery = searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery);
         boolean supportedSort = pageable.getSort().isUnsorted()
             || pageable.getSort().stream().allMatch(order ->
+                java.util.Set.of("studentNumber", "firstName", "lastName", "email",
+                    "programmeId", "admissionYear", "status").contains(order.getProperty()));
+        if (!supportedSort) {
+            throw new IllegalArgumentException("Unsupported student sort field");
+        }
+        boolean fullTextSort = pageable.getSort().isUnsorted()
+            || pageable.getSort().stream().allMatch(order ->
                 order.getProperty().equals("studentNumber") && order.isAscending());
-        if (fullTextQuery && supportedSort) {
+        if (fullTextQuery && fullTextSort) {
             boolean restricted = scopedProgrammes.isPresent();
             List<UUID> allowedProgrammes = restricted
                 ? List.copyOf(scopedProgrammes.get())

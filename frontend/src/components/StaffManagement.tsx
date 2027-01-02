@@ -32,7 +32,7 @@ import defaultAvatar from '../assets/avatar.jpeg'
 import { ModalShell } from './ModuleWorkspace'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { PhoneNumberInput } from './PhoneNumberInput'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, SortableTableHeader, sortTableRows, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, type TableSortDirection } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
@@ -48,6 +48,16 @@ type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 
 type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
 const payrollTabs: PayrollTab[] = ['runs', 'periods', 'items']
 const staffReviewTabs: StaffReviewTab[] = ['appraisals', 'movements']
+
+function useSortedStaffRows<T>(rows: T[], initialKey: string, valueFor: (row: T, key: string) => string | number | null | undefined, initialDirection: TableSortDirection = 'ascending') {
+  const [sortKey, setSortKey] = useState(initialKey)
+  const [direction, setDirection] = useState<TableSortDirection>(initialDirection)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setDirection('ascending') }
+  }
+  return { sortKey, direction, sortBy, sorted: sortTableRows(rows, (row) => valueFor(row, sortKey), direction) }
+}
 
 function handlePayrollTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, active: PayrollTab, setActive: (tab: PayrollTab) => void) {
   handleStaffTabKeyDown(event, active, payrollTabs, setActive, 'staff-payroll')
@@ -249,6 +259,8 @@ export function StaffManagement() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
+  const [sortKey, setSortKey] = useState<'name' | 'email' | 'account'>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [total, setTotal] = useState(0)
   const [unitFilter, setUnitFilter] = useState('')
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState('')
@@ -284,7 +296,7 @@ export function StaffManagement() {
       employmentType: employmentTypeFilter || undefined,
       employmentStatus: employmentStatusFilter || undefined,
       roleName: roleFilter || undefined,
-    })
+    }, undefined, sortKey, sortDirection)
       .then((result) => {
         if (!active) return
         setRows(result.content)
@@ -298,7 +310,14 @@ export function StaffManagement() {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section, location.pathname])
+  }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, sortKey, sortDirection, can, route.staffId, route.section, location.pathname])
+
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+    setPage(0)
+  }
 
   const loadStaffRoles = async (): Promise<ApiStaffAccessRole[]> => {
     const privilegedCodes = new Set([
@@ -603,7 +622,7 @@ export function StaffManagement() {
         <div><h4>Staff records</h4><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
       {loading ? <TableSkeleton rows={5} columns={10} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageStaffSelected} onChange={togglePageStaffSelection} aria-label="Select all staff on this page" /></th><th>Avatar</th><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
+        <div className="table-responsive"><table className="data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageStaffSelected} onChange={togglePageStaffSelection} aria-label="Select all staff on this page" /></th><th>Avatar</th><th>Employee</th><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Job title</th><th>School / department</th><th>Employment</th><SortableTableHeader label="Account" sortKey="account" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Roles</th><th aria-label="Actions" /></tr></thead>
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
             <td className="bulk-select-cell"><input type="checkbox" checked={selectedStaffIds.includes(staff.id)} onChange={() => toggleStaffSelection(staff.id)} aria-label={`Select ${staff.firstName} ${staff.lastName}`} /></td>
             <td><img className="table-user-avatar" src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} /></td>
@@ -1692,6 +1711,13 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
   const [leaveTypeFilter, setLeaveTypeFilter] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('createdAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+    setPage(0)
+  }
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -1738,7 +1764,11 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
     const matchesType = !leaveTypeFilter || request.leaveType === leaveTypeFilter
     return matchesQuery && matchesType
   })
-  const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
+  const sortedRequests = sortTableRows(filteredRequests, (request) => ({
+    createdAt: request.createdAt, staff: `${request.staffLastName} ${request.staffFirstName}`,
+    leaveType: request.leaveType, startsOn: request.startsOn, requestedDays: request.requestedDays,
+  } as Record<string, string | number | null | undefined>)[sortKey], sortDirection)
+  const pagedRequests = sortedRequests.slice(page * pageSize, page * pageSize + pageSize)
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
     {loadError && <div role="alert"><Card><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></Card></div>}
@@ -1749,7 +1779,7 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
       </div>
       {!canManage && <p className="application-details-empty">You can review requests, but your role cannot approve or reject them.</p>}
       {loading ? <TableSkeleton rows={4} columns={6} label="Loading leave approvals" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : pagedRequests.length ? <>
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
+        <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Staff member" sortKey="staff" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Leave" sortKey="leaveType" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Start date" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Days" sortKey="requestedDays" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Reason</th><th>Decision</th></tr></thead><tbody>
         {pagedRequests.map((request) => {
           return <tr key={request.id}><td><Link to={`/staff/profile/${encodeURIComponent(request.staffAccountId)}`}><strong>{request.staffFirstName} {request.staffLastName}</strong></Link><small>{request.staffEmployeeNumber}</small></td>
             <td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td>{request.reason}</td>
@@ -1848,6 +1878,24 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
 
   const refresh = () => setReloadKey((k) => k + 1)
   const activeUnits = units.filter((unit) => unit.active)
+  const runSorting = useSortedStaffRows(runs, 'payDate', (row, key) => ({
+    period: row.periodLabel, payDate: row.payDate, net: row.totalNet, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
+  const periodSorting = useSortedStaffRows(payrollPeriods, 'payDate', (row, key) => ({
+    period: row.periodLabel, payDate: row.payDate, status: row.status, disbursedAt: row.disbursedAt,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
+  const itemSorting = useSortedStaffRows(items, 'staffName', (row, key) => ({
+    staffName: row.staffName, staffNumber: row.staffNumber, basicSalary: row.basicSalary,
+    allowances: row.allowances, deductions: row.deductions, netPay: row.netPay,
+  } as Record<string, string | number | null | undefined>)[key])
+  const appraisalSorting = useSortedStaffRows(appraisals, 'createdAt', (row, key) => ({
+    createdAt: row.createdAt, staffName: row.staffName, reviewPeriod: row.reviewPeriod,
+    score: row.score, rating: row.rating, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
+  const movementSorting = useSortedStaffRows(movements, 'createdAt', (row, key) => ({
+    createdAt: row.createdAt, staffName: row.staffName, requestType: row.requestType,
+    currentRoleOrUnit: row.currentRoleOrUnit, targetRoleOrUnit: row.targetRoleOrUnit, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
 
   useEffect(() => {
     let active = true
@@ -2027,8 +2075,8 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
     {payrollTab === 'runs' && <Card className="module-table-card student-directory-card staff-hr-table-card">
         <div className="table-card-head"><div><h4>Payroll runs ({runs.length})</h4><p>Manage monthly payroll periods, payslip items, and approval status.</p></div>{canManage&&<Button type="button" onClick={()=>setPayrollRunOpen(true)}><Plus size={14}/>Create payroll run</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Period</th><th>Pay date</th><th>Net total</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{runs.length ? runs.map((r) => <tr key={r.id}>
+          <thead><tr><SortableTableHeader label="Period" sortKey="period" activeSortKey={runSorting.sortKey} direction={runSorting.direction} onSort={runSorting.sortBy} /><SortableTableHeader label="Pay date" sortKey="payDate" activeSortKey={runSorting.sortKey} direction={runSorting.direction} onSort={runSorting.sortBy} /><SortableTableHeader label="Net total" sortKey="net" activeSortKey={runSorting.sortKey} direction={runSorting.direction} onSort={runSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={runSorting.sortKey} direction={runSorting.direction} onSort={runSorting.sortBy} /><th>Action</th></tr></thead>
+          <tbody>{runs.length ? runSorting.sorted.map((r) => <tr key={r.id}>
             <td><strong>{r.periodLabel}</strong></td><td>{r.payDate}</td>
             <td>{r.totalNet.toLocaleString()} {r.currency}</td>
             <td><Badge tone={r.status === 'PAID' ? 'success' : r.status === 'APPROVED' ? 'info' : 'warning'}>{r.status}</Badge></td>
@@ -2058,8 +2106,8 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
       {payrollTab === 'periods' && <Card className="module-table-card student-directory-card staff-hr-table-card">
         <div className="table-card-head"><div><h4>Payroll periods &amp; disbursement ({payrollPeriods.length})</h4><p>Period lifecycle: draft → calculated → approved → disbursed (bank payment reference recorded on disbursement).</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th>Disbursement</th><th>Action</th></tr></thead>
-          <tbody>{payrollPeriods.length ? payrollPeriods.map((period) => <tr key={period.id}>
+          <thead><tr><SortableTableHeader label="Period" sortKey="period" activeSortKey={periodSorting.sortKey} direction={periodSorting.direction} onSort={periodSorting.sortBy} /><SortableTableHeader label="Pay date" sortKey="payDate" activeSortKey={periodSorting.sortKey} direction={periodSorting.direction} onSort={periodSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={periodSorting.sortKey} direction={periodSorting.direction} onSort={periodSorting.sortBy} /><SortableTableHeader label="Disbursement" sortKey="disbursedAt" activeSortKey={periodSorting.sortKey} direction={periodSorting.direction} onSort={periodSorting.sortBy} /><th>Action</th></tr></thead>
+          <tbody>{payrollPeriods.length ? periodSorting.sorted.map((period) => <tr key={period.id}>
             <td><strong>{period.periodLabel}</strong><small>{period.periodStart} – {period.periodEnd}</small></td>
             <td>{period.payDate}</td>
             <td><Badge tone={period.status === 'PAID' ? 'success' : period.status === 'APPROVED' ? 'info' : 'warning'}>{period.status}</Badge></td>
@@ -2091,8 +2139,8 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
           {canManage&&selectedRunId&&<Button type="button" onClick={()=>setPayslipOpen(true)}><Plus size={14}/>Add payslip item</Button>}
         </div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th></tr></thead>
-          <tbody>{items.length ? items.map((i) => <tr key={i.id}>
+          <thead><tr><SortableTableHeader label="Staff" sortKey="staffName" activeSortKey={itemSorting.sortKey} direction={itemSorting.direction} onSort={itemSorting.sortBy} /><SortableTableHeader label="Basic" sortKey="basicSalary" activeSortKey={itemSorting.sortKey} direction={itemSorting.direction} onSort={itemSorting.sortBy} /><SortableTableHeader label="Allowances" sortKey="allowances" activeSortKey={itemSorting.sortKey} direction={itemSorting.direction} onSort={itemSorting.sortBy} /><SortableTableHeader label="Deductions" sortKey="deductions" activeSortKey={itemSorting.sortKey} direction={itemSorting.direction} onSort={itemSorting.sortBy} /><SortableTableHeader label="Net pay" sortKey="netPay" activeSortKey={itemSorting.sortKey} direction={itemSorting.direction} onSort={itemSorting.sortBy} /></tr></thead>
+          <tbody>{items.length ? itemSorting.sorted.map((i) => <tr key={i.id}>
             <td><strong>{i.staffName}</strong><br /><small>{i.staffNumber}</small></td>
             <td>{i.basicSalary.toLocaleString()}</td><td>{i.allowances.toLocaleString()}</td>
             <td>{i.deductions.toLocaleString()}</td><td><strong>{i.netPay.toLocaleString()}</strong></td>
@@ -2122,8 +2170,8 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
       {staffReviewTab === 'appraisals' && <Card className="module-table-card student-directory-card staff-hr-table-card">
         <div className="table-card-head"><div><h4>Staff performance appraisals ({appraisals.length})</h4></div>{canManage&&<Button type="button" onClick={()=>setAppraisalOpen(true)}><Plus size={14}/>Record appraisal</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Staff</th><th>Period</th><th>Score & Rating</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
+          <thead><tr><SortableTableHeader label="Staff" sortKey="staffName" activeSortKey={appraisalSorting.sortKey} direction={appraisalSorting.direction} onSort={appraisalSorting.sortBy} /><SortableTableHeader label="Period" sortKey="reviewPeriod" activeSortKey={appraisalSorting.sortKey} direction={appraisalSorting.direction} onSort={appraisalSorting.sortBy} /><SortableTableHeader label="Score & Rating" sortKey="score" activeSortKey={appraisalSorting.sortKey} direction={appraisalSorting.direction} onSort={appraisalSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={appraisalSorting.sortKey} direction={appraisalSorting.direction} onSort={appraisalSorting.sortBy} /><th>Action</th></tr></thead>
+          <tbody>{appraisals.length ? appraisalSorting.sorted.map((a) => <tr key={a.id}>
             <td><strong>{a.staffName}</strong> ({a.staffNumber})</td><td>{a.reviewPeriod}</td>
             <td>{a.score}/100 · {a.rating}</td><td><Badge tone={a.status === 'APPROVED' ? 'success' : 'warning'}>{a.status}</Badge></td>
             <td><TableRowActions actions={[
@@ -2137,8 +2185,8 @@ function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
       {staffReviewTab === 'movements' && <Card className="module-table-card student-directory-card staff-hr-table-card">
         <div className="table-card-head"><div><h4>Staff promotions & transfers ({movements.length})</h4></div>{canManage&&<Button type="button" onClick={()=>setMovementOpen(true)}><Plus size={14}/>Submit movement</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Staff</th><th>Type</th><th>Move</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{movements.length ? movements.map((m) => <tr key={m.id}>
+          <thead><tr><SortableTableHeader label="Staff" sortKey="staffName" activeSortKey={movementSorting.sortKey} direction={movementSorting.direction} onSort={movementSorting.sortBy} /><SortableTableHeader label="Type" sortKey="requestType" activeSortKey={movementSorting.sortKey} direction={movementSorting.direction} onSort={movementSorting.sortBy} /><SortableTableHeader label="From" sortKey="currentRoleOrUnit" activeSortKey={movementSorting.sortKey} direction={movementSorting.direction} onSort={movementSorting.sortBy} /><SortableTableHeader label="To" sortKey="targetRoleOrUnit" activeSortKey={movementSorting.sortKey} direction={movementSorting.direction} onSort={movementSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={movementSorting.sortKey} direction={movementSorting.direction} onSort={movementSorting.sortBy} /><th>Action</th></tr></thead>
+          <tbody>{movements.length ? movementSorting.sorted.map((m) => <tr key={m.id}>
             <td><strong>{m.staffName}</strong> ({m.staffNumber})</td><td>{m.requestType}</td>
             <td>{m.currentRoleOrUnit} → {m.targetRoleOrUnit}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>

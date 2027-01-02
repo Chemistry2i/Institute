@@ -43,12 +43,25 @@ public class StaffController {
                                             @RequestParam(required = false) com.server.TIMS.identity.domain.StaffEmploymentStatus employmentStatus,
                                             @RequestParam(required = false) String roleName,
                                             @RequestParam(defaultValue = "0") int page,
-                                            @RequestParam(defaultValue = "25") int size) {
+                                            @RequestParam(defaultValue = "25") int size,
+                                            @RequestParam(defaultValue = "name") String sort,
+                                            @RequestParam(defaultValue = "asc") String direction) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
+        Sort.Direction sortDirection = switch (direction.toLowerCase(java.util.Locale.ROOT)) {
+            case "asc" -> Sort.Direction.ASC;
+            case "desc" -> Sort.Direction.DESC;
+            default -> throw new IllegalArgumentException("Sort direction must be asc or desc");
+        };
+        Sort sortOrder = switch (sort) {
+            case "name" -> Sort.by(sortDirection, "firstName", "lastName");
+            case "email" -> Sort.by(sortDirection, "email");
+            case "account" -> Sort.by(sortDirection, "active");
+            default -> throw new IllegalArgumentException("Unsupported staff sort field");
+        };
         return staffService.search(query, academicUnitId, employmentType, employmentStatus, roleName,
-            PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "firstName")));
+            PageRequest.of(page, size, sortOrder));
     }
 
     @GetMapping("/available-roles")

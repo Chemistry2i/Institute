@@ -3,12 +3,14 @@ import { ExternalLink, Film, RefreshCw, Video, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiLearningCourseSpace, type ApiVideoConferenceSession } from '../admissions-api'
-import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
+import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 
 export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiLearningCourseSpace[]; canManage: boolean }) {
   const [sessions, setSessions] = useState<ApiVideoConferenceSession[]>([])
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'title' | 'course' | 'provider' | 'scheduledStart' | 'duration' | 'status'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     void admissionsApi.videoSessions().then(setSessions).catch(() => setSessions([]))
@@ -19,6 +21,15 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
   const offeringLabel = (id: string) => {
     const found = offerings.find((o) => o.offeringId === id)
     return found ? `${found.courseCode} — ${found.courseTitle}` : 'Course offering'
+  }
+  const sortedVisible = sortTableRows(visible, (session) => {
+    if (sortKey === 'course') return offeringLabel(session.offeringId)
+    return session[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
   }
 
   const createSession = async (e: FormEvent<HTMLFormElement>) => {
@@ -94,8 +105,16 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
       <div className="modal-form-wide"><Button type="submit" loading={busy}>Schedule session</Button></div>
     </form>}
     <div className="table-responsive"><table className="data-table live-data-table">
-      <thead><tr><th>Title</th><th>Course</th><th>Provider</th><th>Scheduled</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{visible.length ? visible.map((s) => <tr key={s.id}>
+      <thead><tr>
+        <SortableTableHeader label="Title" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Course" sortKey="course" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Provider" sortKey="provider" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Scheduled" sortKey="scheduledStart" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Duration" sortKey="duration" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        <th>Actions</th>
+      </tr></thead>
+      <tbody>{sortedVisible.length ? sortedVisible.map((s) => <tr key={s.id}>
         <td><strong>{s.title}</strong><small className="reference-code">{s.meetingId}</small></td>
         <td>{offeringLabel(s.offeringId)}</td>
         <td><Badge tone="info">{s.provider}</Badge></td>

@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import { confirmAction } from '../lib/alerts'
 import { admissionsApi, type ApiMaintenanceNotice, type ApiMaintenanceWindow } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, EmptyNotice, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, SortableTableHeader, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 
 function messageOf(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
@@ -23,6 +23,8 @@ export function MaintenanceWindowsPage() {
   const [endsAt, setEndsAt] = useState('')
   const [published, setPublished] = useState(true)
   const [cancelReason, setCancelReason] = useState('')
+  const [sortKey, setSortKey] = useState<'title' | 'startsAt' | 'status'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -75,6 +77,21 @@ export function MaintenanceWindowsPage() {
       setError('Enter a cancellation reason before cancelling a window.')
       return
     }
+    const sortedWindows = sortTableRows(windows, (item) => {
+      if (sortKey === 'status') {
+        const currentTime = Date.now()
+        const active = !item.cancelledAt && new Date(item.startsAt).getTime() <= currentTime
+          && new Date(item.endsAt).getTime() > currentTime
+        const upcoming = !item.cancelledAt && new Date(item.startsAt).getTime() > currentTime
+        return item.cancelledAt ? 'Cancelled' : active ? 'In progress' : upcoming ? 'Scheduled' : 'Completed'
+      }
+      return item[sortKey]
+    }, sortDirection)
+    const sortBy = (key: string) => {
+      const nextKey = key as typeof sortKey
+      if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+      else { setSortKey(nextKey); setSortDirection('ascending') }
+    }
     const ok = await confirmAction({
       title: `Cancel "${item.title}"?`,
       text: 'This scheduled maintenance window will be cancelled.',
@@ -120,8 +137,12 @@ export function MaintenanceWindowsPage() {
       <div className="card-header"><div><h2>Maintenance schedule</h2><p>Latest 100 scheduled windows.</p></div></div>
       {loading ? <TableSkeleton rows={5} columns={canManage ? 4 : 3} label="Loading maintenance windows" />
         : windows.length ? <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Window</th><th>Schedule</th><th>Status</th>{canManage && <th>Action</th>}</tr></thead>
-          <tbody>{windows.map((item) => {
+          <thead><tr>
+            <SortableTableHeader label="Window" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Schedule" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            {canManage && <th>Action</th>}</tr></thead>
+          <tbody>{sortedWindows.map((item) => {
             const currentTime = Date.now()
             const active = !item.cancelledAt && new Date(item.startsAt).getTime() <= currentTime
               && new Date(item.endsAt).getTime() > currentTime

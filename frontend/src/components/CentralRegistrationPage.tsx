@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiEnrolmentVerification } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 
 function downloadFile(file: Blob, fileName: string) {
   const url = URL.createObjectURL(file)
@@ -23,6 +23,8 @@ export function CentralRegistrationPage() {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'applicant' | 'programme' | 'period' | 'documents' | 'status'>('applicant')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -38,6 +40,19 @@ export function CentralRegistrationPage() {
   }, [])
 
   useEffect(() => { void refresh() }, [refresh, reloadKey])
+
+  const sortedRecords = sortTableRows(records, (record) => {
+    if (sortKey === 'applicant') return record.applicantName ?? record.studentLabel
+    if (sortKey === 'programme') return `${record.programmeLabel ?? ''} ${record.intakeLabel ?? ''}`
+    if (sortKey === 'period') return record.academicPeriodId
+    if (sortKey === 'documents') return record.documents.filter((document) => document.required).length
+    return record.status
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
 
   if (!can('registration.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to central registration.</p></Card>
@@ -127,8 +142,15 @@ export function CentralRegistrationPage() {
       <div className="table-card-head"><div><h4>Registry queue ({records.length})</h4><p>Financial clearance is checked by the server at approval; it cannot be manually marked complete here.</p></div></div>
       <div className="table-responsive">
         <table className="data-table live-data-table">
-          <thead><tr><th>Applicant</th><th>Offer & intake</th><th>Entry period</th><th>Required evidence</th><th>Status</th><th>Registry actions</th></tr></thead>
-          <tbody>{records.length ? records.map((record) => {
+          <thead><tr>
+            <SortableTableHeader label="Applicant" sortKey="applicant" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Offer & intake" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Entry period" sortKey="period" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Required evidence" sortKey="documents" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+            <th>Registry actions</th>
+          </tr></thead>
+          <tbody>{sortedRecords.length ? sortedRecords.map((record) => {
             const requiredDocuments = record.documents.filter((document) => document.required)
             const allRequiredDocumentsVerified = requiredDocuments.length > 0
               && requiredDocuments.every((document) => document.status === 'VERIFIED')

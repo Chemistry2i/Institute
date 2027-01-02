@@ -17,7 +17,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, sortTableRows, TableEmptyRow, TableRowActions, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { PhoneNumberInput } from './PhoneNumberInput'
 
@@ -32,6 +32,16 @@ type Dialog =
   | { kind: 'research-review'; project: ApiResearchProject }
   | { kind: 'ethics-review'; project: ApiResearchProject }
   | { kind: 'milestones'; project: ApiResearchProject }
+
+function useSortedRows<T>(rows: T[], initialKey: string, valueFor: (row: T, key: string) => string | number | null | undefined, initialDirection: TableSortDirection = 'ascending') {
+  const [sortKey, setSortKey] = useState(initialKey)
+  const [direction, setDirection] = useState<TableSortDirection>(initialDirection)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setDirection('ascending') }
+  }
+  return { sortKey, direction, sortBy, sorted: sortTableRows(rows, (row) => valueFor(row, sortKey), direction) }
+}
 
 const links: Array<{ key: Section; label: string; href: string; icon: typeof LayoutDashboard }> = [
   { key: 'overview', label: 'Overview', href: '/internship', icon: LayoutDashboard },
@@ -273,9 +283,13 @@ function PlacementTable({ placements, canManage, canReview, onAssign, onDecision
   onAssign: (placement: ApiInternshipPlacement) => void; onDecision: (placement: ApiInternshipPlacement) => void
   onStatus: (placement: ApiInternshipPlacement, status: 'ACTIVE'|'COMPLETED') => void
 }) {
+  const sorting = useSortedRows(placements, 'studentName', (row, key) => ({
+    studentName: row.studentName, studentNumber: row.studentNumber, academicYear: row.academicYear,
+    hostName: row.hostName, startsOn: row.startsOn, supervisor: row.facultySupervisorName, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Student placements</h4><p>Host matching, internal supervision, placement decisions, and completion.</p></div></div>
-    {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Period</th><th>Host / position</th><th>Placement dates</th><th>Supervisor</th><th>Logbook</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {placements.map((placement) => <tr key={placement.id}>
+    {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Period" sortKey="academicYear" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Host / position" sortKey="hostName" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Placement date" sortKey="startsOn" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Supervisor" sortKey="supervisor" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Logbook</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Actions</th></tr></thead><tbody>
+      {sorting.sorted.map((placement) => <tr key={placement.id}>
         <td><strong>{placement.studentName}</strong><small>{placement.studentNumber} · {placement.reference}</small></td>
         <td>{placement.academicYear} · {placement.semester}</td>
         <td><strong>{placement.hostName}</strong><small>{placement.position}</small></td>
@@ -299,18 +313,24 @@ function HostDirectory({ hosts, supervisors, canManage, onEdit, onToggleStatus }
   onEdit: (host: ApiInternshipHost) => void
   onToggleStatus: (host: ApiInternshipHost) => void
 }) {
+  const hostSorting = useSortedRows(hosts, 'name', (row, key) => ({
+    name: row.name, address: row.address, contactName: row.contactName, active: row.active ? 'Active' : 'Inactive',
+  } as Record<string, string | number | null | undefined>)[key])
+  const supervisorSorting = useSortedRows(supervisors, 'name', (row, key) => ({
+    name: row.name, employeeNumber: row.employeeNumber, jobTitle: row.jobTitle, department: row.department,
+  } as Record<string, string | number | null | undefined>)[key])
   return <div className="internship-overview-grid">
     <Card className="module-table-card"><div className="table-card-head"><div><h4>Host organizations</h4><p>External placement sites and their verified contacts.</p></div></div>
-      {hosts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Organization</th><th>Location</th><th>Site contact</th><th>Status</th>{canManage && <th />}</tr></thead><tbody>
-        {hosts.map((host) => <tr key={host.id}><td><strong>{host.name}</strong><small>{host.code}</small></td><td>{host.address}</td><td>{host.contactName}<small>{host.contactEmail}{host.contactPhone ? ` · ${host.contactPhone}` : ''}</small></td><td><StatusBadge status={host.active ? 'ACTIVE' : 'CLOSED'} /></td>{canManage && <td><TableRowActions actions={[
+      {hosts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Organization" sortKey="name" activeSortKey={hostSorting.sortKey} direction={hostSorting.direction} onSort={hostSorting.sortBy} /><SortableTableHeader label="Location" sortKey="address" activeSortKey={hostSorting.sortKey} direction={hostSorting.direction} onSort={hostSorting.sortBy} /><SortableTableHeader label="Site contact" sortKey="contactName" activeSortKey={hostSorting.sortKey} direction={hostSorting.direction} onSort={hostSorting.sortBy} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={hostSorting.sortKey} direction={hostSorting.direction} onSort={hostSorting.sortBy} />{canManage && <th />}</tr></thead><tbody>
+        {hostSorting.sorted.map((host) => <tr key={host.id}><td><strong>{host.name}</strong><small>{host.code}</small></td><td>{host.address}</td><td>{host.contactName}<small>{host.contactEmail}{host.contactPhone ? ` · ${host.contactPhone}` : ''}</small></td><td><StatusBadge status={host.active ? 'ACTIVE' : 'CLOSED'} /></td>{canManage && <td><TableRowActions actions={[
           { label: 'Edit host organization', icon: Pencil, onClick: () => onEdit(host) },
           { label: host.active ? 'Deactivate host' : 'Activate host', icon: Power, tone: host.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${host.active ? 'deactivate' : 'activate'} ${host.name}?`, onClick: () => onToggleStatus(host) },
         ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No host organizations are configured. Add a host before creating placements.</EmptyState>}
     </Card>
     <Card className="module-table-card"><div className="table-card-head"><div><h4>Available faculty supervisors</h4><p>Active staff profiles available for placement and research supervision.</p></div></div>
-      {supervisors.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Supervisor</th><th>Employee number</th><th>Role</th><th>Department</th></tr></thead><tbody>
-        {supervisors.map((supervisor) => <tr key={supervisor.id}><td><strong>{supervisor.name}</strong></td><td>{supervisor.employeeNumber}</td><td>{supervisor.jobTitle}</td><td>{supervisor.department ?? '—'}</td></tr>)}
+      {supervisors.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Supervisor" sortKey="name" activeSortKey={supervisorSorting.sortKey} direction={supervisorSorting.direction} onSort={supervisorSorting.sortBy} /><SortableTableHeader label="Employee number" sortKey="employeeNumber" activeSortKey={supervisorSorting.sortKey} direction={supervisorSorting.direction} onSort={supervisorSorting.sortBy} /><SortableTableHeader label="Role" sortKey="jobTitle" activeSortKey={supervisorSorting.sortKey} direction={supervisorSorting.direction} onSort={supervisorSorting.sortBy} /><SortableTableHeader label="Department" sortKey="department" activeSortKey={supervisorSorting.sortKey} direction={supervisorSorting.direction} onSort={supervisorSorting.sortBy} /></tr></thead><tbody>
+        {supervisorSorting.sorted.map((supervisor) => <tr key={supervisor.id}><td><strong>{supervisor.name}</strong></td><td>{supervisor.employeeNumber}</td><td>{supervisor.jobTitle}</td><td>{supervisor.department ?? '—'}</td></tr>)}
       </tbody></table></div> : <EmptyState>No active staff profiles are available to supervise.</EmptyState>}
     </Card>
   </div>
@@ -320,9 +340,13 @@ function LogbookQueue({ entries, canReview, onReview }: {
   entries: ApiInternshipLogbookEntry[]; canReview: boolean
   onReview: (entry: ApiInternshipLogbookEntry) => void
 }) {
+  const sorting = useSortedRows(entries, 'submittedAt', (row, key) => ({
+    submittedAt: row.submittedAt, studentName: row.studentName, workDate: row.workDate,
+    hours: row.hours, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key], 'descending')
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Internship logbooks</h4><p>Daily placement activity and faculty review history.</p></div></div>
-    {entries.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Work date</th><th>Activity & learning</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Review note</th>{canReview && <th />}</tr></thead><tbody>
-      {entries.map((entry) => <tr key={entry.id}><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td>
+    {entries.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Work date" sortKey="workDate" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Activity & learning</th><SortableTableHeader label="Hours" sortKey="hours" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Submitted" sortKey="submittedAt" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Review note</th>{canReview && <th />}</tr></thead><tbody>
+      {sorting.sorted.map((entry) => <tr key={entry.id}><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td>
         <td>{new Date(`${entry.workDate}T00:00:00`).toLocaleDateString()}</td>
         <td className="internship-long-text"><strong>{entry.activitySummary}</strong><small>{entry.learningOutcomes}</small></td>
         <td>{entry.hours}</td><td>{new Date(entry.submittedAt).toLocaleString()}</td><td><StatusBadge status={entry.status} /></td>
@@ -338,9 +362,14 @@ function ResearchQueue({ projects, canManage, canSupervise, canReview, canEthics
   onEthics: (project: ApiResearchProject) => void; onMilestones: (project: ApiResearchProject) => void
   onStatus: (project: ApiResearchProject, status: 'IN_PROGRESS'|'COMPLETED') => void
 }) {
+  const sorting = useSortedRows(projects, 'title', (row, key) => ({
+    title: row.title, studentName: row.studentName, supervisorName: row.supervisorName,
+    ethicsRequired: row.ethicsRequired ? 'Required' : 'Not required', milestones: row.milestoneCount,
+    status: row.status, createdAt: row.createdAt,
+  } as Record<string, string | number | null | undefined>)[key])
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Research proposals & projects</h4><p>Supervisor, proposal, ethics, and milestone oversight.</p></div></div>
-    {projects.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Project</th><th>Student / period</th><th>Supervisor</th><th>Ethics</th><th>Milestones</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {projects.map((project) => <tr key={project.id}>
+    {projects.length ? <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Project" sortKey="title" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Student / period" sortKey="studentName" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Supervisor" sortKey="supervisorName" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Ethics" sortKey="ethicsRequired" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Milestones" sortKey="milestones" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Actions</th></tr></thead><tbody>
+      {sorting.sorted.map((project) => <tr key={project.id}>
         <td><strong>{project.title}</strong><small>{project.reference}</small><small className="internship-long-text">{project.abstractText}</small>{project.proposalUrl && <a className="internship-proposal-link" href={project.proposalUrl} target="_blank" rel="noopener noreferrer">Open proposal</a>}</td>
         <td>{project.studentName}<small>{project.studentNumber} · {project.academicYear} {project.semester}</small></td>
         <td>{project.supervisorName ?? 'Unassigned'}</td>
@@ -710,6 +739,10 @@ export function StudentInternshipPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const placementSorting = useSortedRows(placements, 'createdAt', (row, key) => ({
+    host: row.hostName, position: row.position, period: `${row.academicYear} ${row.semester}`,
+    dates: row.startsOn, supervisor: row.facultySupervisorName, status: row.status, createdAt: row.createdAt,
+  }[key as 'host' | 'position' | 'period' | 'dates' | 'supervisor' | 'status' | 'createdAt']), 'descending')
 
   useEffect(() => {
     if (!can('student:self:read')) return
@@ -839,8 +872,15 @@ export function StudentInternshipPage() {
         </Card>
       </div>
       <Card className="module-table-card"><div className="table-card-head"><div><h4>My placement requests</h4><p>Review decisions, assigned supervisors, and current placement activity.</p></div></div>
-        {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Host / position</th><th>Period</th><th>Dates</th><th>Faculty supervisor</th><th>Status</th><th>Action</th></tr></thead><tbody>
-          {placements.map((placement) => <tr key={placement.id}><td><strong>{placement.hostName}</strong><small>{placement.position}</small><small>{placement.reference}</small></td>
+        {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+          <SortableTableHeader label="Host" sortKey="host" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <SortableTableHeader label="Position" sortKey="position" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <SortableTableHeader label="Period" sortKey="period" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <SortableTableHeader label="Dates" sortKey="dates" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <SortableTableHeader label="Faculty supervisor" sortKey="supervisor" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={placementSorting.sortKey} direction={placementSorting.direction} onSort={placementSorting.sortBy} />
+          <th>Action</th></tr></thead><tbody>
+          {placementSorting.sorted.map((placement) => <tr key={placement.id}><td><strong>{placement.hostName}</strong><small>{placement.reference}</small></td><td>{placement.position}</td>
             <td>{placement.academicYear} · {placement.semester}</td><td>{placement.startsOn} – {placement.endsOn}</td>
             <td>{placement.facultySupervisorName ?? 'Not assigned'}</td><td><StatusBadge status={placement.status} />{placement.decisionNote && <small>{placement.decisionNote}</small>}</td>
             <td>{placement.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => setSelectedPlacementId(placement.id)}>Open logbook</Button>}
@@ -912,6 +952,10 @@ function ResearchFundingPanel({ canManage }: { canManage: boolean }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const sorting = useSortedRows(requests, 'project', (row, key) => ({
+    project: row.projectTitle, unit: row.unitName, applicant: row.applicantName,
+    funder: row.funderName, requested: row.requestedAmount, status: row.status, submitted: row.submittedOn,
+  }[key as 'project' | 'unit' | 'applicant' | 'funder' | 'requested' | 'status' | 'submitted']))
 
   useEffect(() => {
     let active = true
@@ -955,8 +999,16 @@ function ResearchFundingPanel({ canManage }: { canManage: boolean }) {
       <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button></div>
     {error && <p role="alert">{error}</p>}
     {requests.length ? <div className="table-responsive"><table className="data-table live-data-table">
-      <thead><tr><th>Project</th><th>Unit</th><th>Applicant</th><th>Funder</th><th>Requested</th><th>Status</th><th>Submitted</th></tr></thead>
-      <tbody>{requests.map((row) => <tr key={row.id}>
+      <thead><tr>
+        <SortableTableHeader label="Project" sortKey="project" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Unit" sortKey="unit" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Applicant" sortKey="applicant" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Funder" sortKey="funder" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Requested" sortKey="requested" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+        <SortableTableHeader label="Submitted" sortKey="submitted" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />
+      </tr></thead>
+      <tbody>{sorting.sorted.map((row) => <tr key={row.id}>
         <td><strong>{row.projectTitle}</strong></td>
         <td>{row.unitName}</td>
         <td>{row.applicantName}</td>

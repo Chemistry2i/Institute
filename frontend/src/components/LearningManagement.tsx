@@ -10,7 +10,7 @@ import {
   type ApiLearningSubmission,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { VideoConferencePanel } from './VideoConferencePanel'
 
@@ -213,8 +213,23 @@ function CourseSpaces({ courses }: { courses: ApiLearningCourseSpace[] }) {
 }
 
 function CourseTable({ courses }: { courses: ApiLearningCourseSpace[] }) {
-  return <div className="table-responsive"><table className="data-table"><thead><tr><th>Course</th><th>Academic period</th><th>Cohort</th><th>Registered</th><th>Resources</th><th>Assignments</th></tr></thead><tbody>
-    {courses.map((course) => <tr key={course.offeringId}><td><strong>{course.courseCode}</strong><small>{course.courseTitle}</small></td>
+  const [sortKey, setSortKey] = useState<'courseCode' | 'academicYear' | 'cohort' | 'enrolledStudents' | 'resourceCount' | 'assignmentCount'>('courseCode')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedCourses = sortTableRows(courses, (course) => course[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
+  return <div className="table-responsive"><table className="data-table"><thead><tr>
+    <SortableTableHeader label="Course" sortKey="courseCode" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+    <SortableTableHeader label="Academic period" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+    <SortableTableHeader label="Cohort" sortKey="cohort" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+    <SortableTableHeader label="Registered" sortKey="enrolledStudents" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+    <SortableTableHeader label="Resources" sortKey="resourceCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+    <SortableTableHeader label="Assignments" sortKey="assignmentCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+  </tr></thead><tbody>
+    {sortedCourses.map((course) => <tr key={course.offeringId}><td><strong>{course.courseCode}</strong><small>{course.courseTitle}</small></td>
       <td>{course.academicYear} · {course.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{course.cohort || '—'}</td>
       <td>{course.enrolledStudents}</td><td>{course.resourceCount}</td><td>{course.assignmentCount}</td></tr>)}
   </tbody></table></div>
@@ -224,10 +239,27 @@ function Resources({ resources, canWrite, onEdit, onTogglePublished }: {
   resources: ApiLearningResource[]; canWrite: boolean; onEdit: (resource: ApiLearningResource) => void
   onTogglePublished: (resource: ApiLearningResource) => void
 }) {
+  const [sortKey, setSortKey] = useState<'title' | 'course' | 'url' | 'published'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedResources = sortTableRows(resources, (resource) => {
+    if (sortKey === 'course') return `${resource.courseCode} ${resource.courseTitle}`
+    if (sortKey === 'published') return resource.published ? 'Published' : 'Draft'
+    return resource[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h4>Learning resources</h4><p>Publish course materials as secure institutional or external HTTPS links.</p></div></div>
-    {resources.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Resource</th><th>Course</th><th>Link</th><th>Publication</th><th /></tr></thead><tbody>
-      {resources.map((resource) => <tr key={resource.id}><td><strong>{resource.title}</strong><small>{resource.description}</small></td>
+    {resources.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Resource" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Course" sortKey="course" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Link" sortKey="url" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Publication" sortKey="published" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th /></tr></thead><tbody>
+      {sortedResources.map((resource) => <tr key={resource.id}><td><strong>{resource.title}</strong><small>{resource.description}</small></td>
         <td>{resource.courseCode}<small>{resource.courseTitle}</small></td><td><a href={resource.url} target="_blank" rel="noopener noreferrer">Open resource</a></td>
         <td><Badge tone={resource.published ? 'success' : 'neutral'}>{resource.published ? 'published' : 'draft'}</Badge></td>
         <td>{canWrite && <TableRowActions actions={[
@@ -243,10 +275,30 @@ function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions, o
   onEdit: (assignment: ApiLearningAssignment) => void; onSubmissions: (assignment: ApiLearningAssignment) => void
   onTogglePublished: (assignment: ApiLearningAssignment) => void
 }) {
+  const [sortKey, setSortKey] = useState<'title' | 'course' | 'dueAt' | 'maximumScore' | 'submissionCount' | 'published'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedAssignments = sortTableRows(assignments, (assignment) => {
+    if (sortKey === 'course') return `${assignment.courseCode} ${assignment.courseTitle}`
+    if (sortKey === 'submissionCount') return assignment.submissionCount
+    if (sortKey === 'published') return assignment.published ? 'Published' : 'Draft'
+    return assignment[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h4>Assignments</h4><p>Due dates, publishing status, received submissions, and marking progress.</p></div></div>
-    {assignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Course</th><th>Due</th><th>Marks</th><th>Submissions</th><th>Status</th><th /></tr></thead><tbody>
-      {assignments.map((assignment) => <tr key={assignment.id}><td><strong>{assignment.title}</strong><small>{assignment.instructions}</small></td>
+    {assignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Assignment" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Course" sortKey="course" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Due" sortKey="dueAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Marks" sortKey="maximumScore" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Submissions" sortKey="submissionCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="published" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th /></tr></thead><tbody>
+      {sortedAssignments.map((assignment) => <tr key={assignment.id}><td><strong>{assignment.title}</strong><small>{assignment.instructions}</small></td>
         <td>{assignment.courseCode}<small>{assignment.courseTitle}</small></td><td>{dueLabel(assignment.dueAt)}</td>
         <td>{assignment.maximumScore}</td><td>{assignment.gradedCount} / {assignment.submissionCount} graded</td>
         <td><Badge tone={assignment.published ? 'success' : 'neutral'}>{assignment.published ? 'published' : 'draft'}</Badge></td>
@@ -269,6 +321,14 @@ function Submissions({ assignments, submissions, selectedAssignmentId, onSelectA
   onRetry: () => void; onGrade: (submission: ApiLearningSubmission) => void
 }) {
   const assignment = assignments.find((row) => row.id === selectedAssignmentId)
+  const [sortKey, setSortKey] = useState<'studentName' | 'submittedAt' | 'responseText' | 'score' | 'feedback'>('submittedAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
+  const sortedSubmissions = sortTableRows(submissions, (submission) => submission[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection(nextKey === 'submittedAt' ? 'descending' : 'ascending') }
+  }
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h4>Submission review</h4><p>Review work, late status, grades, and individual feedback.</p></div>
       <label className="learning-assignment-select">Assignment<select value={selectedAssignmentId} onChange={(event) => onSelectAssignment(event.target.value)}>
@@ -279,8 +339,14 @@ function Submissions({ assignments, submissions, selectedAssignmentId, onSelectA
     {canGrade && loading && <ContentSkeleton compact label="Loading submissions" />}
     {canGrade && error && <ErrorState title="Submissions unavailable" description={error} onRetry={onRetry} />}
     {!canGrade && <EmptyState>Submission counts are available in the assignment list; grading access is required to review individual work.</EmptyState>}
-    {canGrade && !loading && !error && assignment && (submissions.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Submitted</th><th>Work</th><th>Mark</th><th>Feedback</th><th /></tr></thead><tbody>
-      {submissions.map((submission) => <tr key={submission.id}><td><strong>{submission.studentName}</strong><small>{submission.studentNumber}</small></td>
+    {canGrade && !loading && !error && assignment && (submissions.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Submitted" sortKey="submittedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Work" sortKey="responseText" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Mark" sortKey="score" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Feedback" sortKey="feedback" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th /></tr></thead><tbody>
+      {sortedSubmissions.map((submission) => <tr key={submission.id}><td><strong>{submission.studentName}</strong><small>{submission.studentNumber}</small></td>
         <td>{dueLabel(submission.submittedAt)} {submission.late && <Badge tone="danger">late</Badge>}</td>
         <td><p className="learning-submission-text">{submission.responseText}</p>{submission.responseUrl && <a href={submission.responseUrl} target="_blank" rel="noopener noreferrer">Open attached work</a>}</td>
         <td>{submission.score === null ? 'Not graded' : `${submission.score} / ${assignment.maximumScore}`}</td>

@@ -22,7 +22,7 @@ import {
   type ApiSpecialExamRequest,
   type ApiStudentComplaint,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, sortTableRows, TableEmptyRow, TableRowActions, TableSkeleton, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { StudentSearchSelect } from './StudentSearchSelect'
 
@@ -125,8 +125,18 @@ export function StudentWorkflowsAdminPage() {
   const [lifecycleTab, setLifecycleTab] = useState<'deferments' | 'profiles' | 'returns'>('deferments')
   const [standingModalOpen, setStandingModalOpen] = useState(false)
   const [standingSaving, setStandingSaving] = useState(false)
+  const [sortKey, setSortKey] = useState('student')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+  }
+  useEffect(() => {
+    setSortKey('student')
+    setSortDirection('ascending')
+  }, [tab, academicTab, lifecycleTab])
   const saveAcademicStanding = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -217,8 +227,10 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card" hidden={academicTab !== 'programmes'}>
         <div className="table-card-head"><div><h4>Programme change requests ({progChanges.length})</h4><p>Approving updates the student's active programme while preserving prior programme history.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>From</th><th>Requested</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{progChanges.length ? progChanges.map((r) => <tr key={r.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="From" sortKey="fromProgramme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Requested" sortKey="toProgramme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Reason</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+          <tbody>{progChanges.length ? sortTableRows(progChanges, (row) => ({
+            student: row.studentLabel, fromProgramme: row.fromProgrammeLabel, toProgramme: row.toProgrammeLabel, status: row.status,
+          } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((r) => <tr key={r.id}>
             <td><strong>{r.studentLabel}</strong></td><td>{r.fromProgrammeLabel}</td><td>{r.toProgrammeLabel}</td><td>{r.reason}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
             <td><TableRowActions actions={[
@@ -235,8 +247,11 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card" hidden={academicTab !== 'transfers'}>
         <div className="table-card-head"><div><h4>Credit transfer & course exemptions ({creditTransfers.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Previous course</th><th>Target course</th><th>Credits</th><th>Ref</th><th>Status</th><th>Decision</th></tr></thead>
-          <tbody>{creditTransfers.length ? creditTransfers.map((r) => <tr key={r.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Previous course" sortKey="previousCourse" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Target course" sortKey="targetCourse" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Credits" sortKey="credits" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Ref</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Decision</th></tr></thead>
+          <tbody>{creditTransfers.length ? sortTableRows(creditTransfers, (row) => ({
+            student: row.studentLabel, previousCourse: row.previousCourseCode, targetCourse: row.targetCourseLabel,
+            credits: row.creditsRequested, status: row.status,
+          } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((r) => <tr key={r.id}>
             <td><strong>{r.studentLabel}</strong></td>
             <td>{r.previousInstitution} · {r.previousCourseCode} ({r.previousGrade})</td>
             <td>{r.targetCourseLabel}</td><td>{r.creditsRequested}</td>
@@ -276,8 +291,10 @@ export function StudentWorkflowsAdminPage() {
             </form>
           </div>
           <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Student</th><th>Period</th><th>GPA</th><th>Standing</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>{probations.length ? probations.map((pr) => <tr key={pr.id}>
+            <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Period" sortKey="period" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="GPA" sortKey="gpa" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Standing" sortKey="standing" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+            <tbody>{probations.length ? sortTableRows(probations, (row) => ({
+              student: row.studentLabel, period: row.periodLabel, gpa: row.gpa, standing: row.standing, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((pr) => <tr key={pr.id}>
               <td><strong>{pr.studentLabel}</strong></td><td>{pr.periodLabel}</td><td>{pr.gpa}</td>
               <td>{pr.standing}</td><td><Badge tone={statusTone(pr.status)}>{pr.status}</Badge></td>
               <td><TableRowActions actions={[
@@ -298,8 +315,10 @@ export function StudentWorkflowsAdminPage() {
     {!loading && !error && tab === 'registration' && <Card className="live-table-card">
       <div className="table-card-head"><div><h4>Student course-change requests ({addDrops.length})</h4><p>Review student-submitted course additions and drops.</p></div></div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Student</th><th>Period</th><th>Action</th><th>Course unit</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead>
-        <tbody>{addDrops.length ? addDrops.map((r) => <tr key={r.id}>
+        <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Period" sortKey="period" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Action" sortKey="action" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Course unit" sortKey="course" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Reason</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Decision</th></tr></thead>
+        <tbody>{addDrops.length ? sortTableRows(addDrops, (row) => ({
+          student: row.studentLabel, period: row.periodLabel, action: row.actionType, course: row.courseLabel, status: row.status,
+        } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((r) => <tr key={r.id}>
           <td><strong>{r.studentLabel}</strong></td><td>{r.periodLabel}</td><td><Badge tone="info">{r.actionType}</Badge></td><td>{r.courseLabel}</td><td>{r.reason}</td>
           <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
           <td><TableRowActions actions={[
@@ -342,9 +361,11 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Special exams ({specialExams.length}) · Results appeals ({appeals.length}) · Retakes ({retakes.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Type / Ref</th><th>Student</th><th>Course & Period</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Type / Ref</th><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Course & Period" sortKey="course" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Details</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
           <tbody>
-            {specialExams.map((r) => <tr key={`se-${r.id}`}>
+            {sortTableRows(specialExams, (row) => ({
+              student: row.studentLabel, course: row.courseLabel, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((r) => <tr key={`se-${r.id}`}>
               <td><Badge tone="info">SPECIAL EXAM</Badge></td><td><strong>{r.studentLabel}</strong></td>
               <td>{r.courseLabel}<br /><small>{r.periodLabel}</small></td><td>{r.reason}</td>
               <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
@@ -356,7 +377,9 @@ export function StudentWorkflowsAdminPage() {
                 ] : []),
               ]} /></td>
             </tr>)}
-            {appeals.map((a) => <tr key={`ap-${a.id}`}>
+            {sortTableRows(appeals, (row) => ({
+              student: row.studentLabel, course: row.courseLabel, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((a) => <tr key={`ap-${a.id}`}>
               <td className="reference-code">{a.appealReference}</td><td><strong>{a.studentLabel}</strong></td>
               <td>{a.courseLabel}<br /><small>Orig: {a.originalGrade}{a.amendedGrade ? ` → ${a.amendedGrade}` : ''}</small></td><td>{a.reason}</td>
               <td><Badge tone={statusTone(a.status)}>{a.status}</Badge></td>
@@ -371,7 +394,9 @@ export function StudentWorkflowsAdminPage() {
                 ]} />
               </div></td>
             </tr>)}
-            {retakes.map((rt) => <tr key={`rt-${rt.id}`}>
+            {sortTableRows(retakes, (row) => ({
+              student: row.studentLabel, course: row.courseLabel, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((rt) => <tr key={`rt-${rt.id}`}>
               <td><Badge tone="purple">{rt.examType} #{rt.attemptNumber}</Badge></td><td><strong>{rt.studentLabel}</strong></td>
               <td>{rt.courseLabel}<br /><small>{rt.periodLabel}</small></td><td>Fee: {rt.feeAmount}</td>
               <td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
@@ -399,8 +424,10 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card" hidden={lifecycleTab !== 'deferments'}>
         <div className="table-card-head"><div><h4>Deferment & return requests ({deferments.length})</h4><p>Review requests that change a student's active study status.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Type</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{deferments.length ? deferments.map((d) => <tr key={d.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="requestType" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Period" sortKey="period" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+          <tbody>{deferments.length ? sortTableRows(deferments, (row) => ({
+            student: row.studentLabel, requestType: row.requestType, period: row.periodLabel, status: row.status,
+          } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((d) => <tr key={d.id}>
             <td><strong>{d.studentLabel}</strong></td><td>{d.requestType}</td><td>{d.periodLabel}</td>
             <td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
             <td><TableRowActions actions={[
@@ -417,8 +444,10 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card" hidden={lifecycleTab !== 'profiles'}>
         <div className="table-card-head"><div><h4>Profile correction requests ({profileChanges.length})</h4><p>Approving applies the requested change directly to the student profile.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Field</th><th>Requested value</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{profileChanges.length ? profileChanges.map((pc) => <tr key={pc.id}>
+          <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Field" sortKey="field" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Requested value" sortKey="requestedValue" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Reason</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
+          <tbody>{profileChanges.length ? sortTableRows(profileChanges, (row) => ({
+            student: row.studentLabel, field: row.fieldName, requestedValue: row.requestedValue, status: row.status,
+          } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((pc) => <tr key={pc.id}>
             <td><strong>{pc.studentLabel}</strong></td><td>{pc.fieldName}</td><td>{pc.requestedValue}</td><td>{pc.reason}</td>
             <td><Badge tone={statusTone(pc.status)}>{pc.status}</Badge></td>
             <td><TableRowActions actions={[
@@ -462,9 +491,11 @@ export function StudentWorkflowsAdminPage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Disciplinary cases ({disciplinary.length}) & Student complaints ({complaints.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Ref</th><th>Student</th><th>Category / Subject</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><SortableTableHeader label="Ref" sortKey="reference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Category / Subject" sortKey="category" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Details</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
           <tbody>
-            {disciplinary.map((c) => <tr key={`dc-${c.id}`}>
+            {sortTableRows(disciplinary, (row) => ({
+              reference: row.caseReference, student: row.studentLabel, category: row.category, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((c) => <tr key={`dc-${c.id}`}>
               <td className="reference-code">{c.caseReference}</td><td><strong>{c.studentLabel}</strong></td>
               <td>{c.category}</td><td>{c.summary}</td>
               <td><Badge tone={statusTone(c.status)}>{c.status}</Badge></td>
@@ -473,7 +504,10 @@ export function StudentWorkflowsAdminPage() {
                 ...(c.status !== 'CLOSED' ? [{ label: 'Close disciplinary case', icon: Lock, tone: 'success' as const, onClick: () => void admissionsApi.updateDisciplinaryCase(c.id, { status: 'CLOSED', outcome: 'Resolved by Committee' }).then(() => { toast.success('Case closed.'); refresh() }) }] : []),
               ]} /></td>
             </tr>)}
-            {complaints.map((cmp) => <tr key={`cmp-${cmp.id}`}>
+            {sortTableRows(complaints, (row) => ({
+              reference: row.ticketReference, student: row.studentLabel,
+              category: `${row.category} ${row.subject}`, status: row.status,
+            } as Record<string, string | number | null | undefined>)[sortKey], sortDirection).map((cmp) => <tr key={`cmp-${cmp.id}`}>
               <td className="reference-code">{cmp.ticketReference}</td><td><strong>{cmp.studentLabel}</strong></td>
               <td>{cmp.category} · {cmp.subject}</td><td>{cmp.description}</td>
               <td><Badge tone={statusTone(cmp.status)}>{cmp.status}</Badge></td>
@@ -531,6 +565,8 @@ function Check5StudentWorkflowDecisionPanel({ area, reloadKey, refresh }: { area
   const [plans, setPlans] = useState<Awaited<ReturnType<typeof admissionsApi.improvementPlans>>>([])
   const [discontinuations, setDiscontinuations] = useState<Awaited<ReturnType<typeof admissionsApi.discontinuations>>>([])
   const [returns, setReturns] = useState<Awaited<ReturnType<typeof admissionsApi.studentReturns>>>([])
+  const [sortKey, setSortKey] = useState<'type' | 'studentId' | 'details' | 'status'>('studentId')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -551,6 +587,41 @@ function Check5StudentWorkflowDecisionPanel({ area, reloadKey, refresh }: { area
     : area === 'exams' ? remarks.length : returns.length
   const title = area === 'academic' ? 'Academic progression decisions'
     : area === 'exams' ? 'Results remark decisions' : 'Return-to-study decisions'
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key as typeof sortKey); setSortDirection('ascending') }
+  }
+  const rows = sortTableRows([
+    ...(area === 'exams' ? remarks.map((row) => ({
+      id: `rm-${row.id}`, type: 'REMARK', studentId: row.studentId,
+      details: row.reason, status: row.status, tone: 'info' as const,
+      action: row.status === 'SUBMITTED' ? <TableRowActions actions={[
+        { label: 'Approve remark request', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideResultsRemark(row.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Remark approved.'); refresh() }) },
+        { label: 'Reject remark request', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideResultsRemark(row.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() }) },
+      ]} /> : null,
+    })) : []),
+    ...(area === 'academic' ? plans.map((row) => ({
+      id: `ip-${row.id}`, type: 'IMPROVEMENT PLAN', studentId: row.studentId,
+      details: `Target GPA ${row.targetGpa} · ${row.summary}`, status: row.status, tone: 'purple' as const,
+      action: row.status !== 'COMPLETED' ? <Button type="button" size="sm" onClick={() => void admissionsApi.updateImprovementPlan(row.id, { status: 'COMPLETED', notes: 'Completed' }).then(() => { toast.success('Plan completed.'); refresh() })}>Mark completed</Button> : null,
+    })) : []),
+    ...(area === 'academic' ? discontinuations.map((row) => ({
+      id: `dc-${row.id}`, type: 'DISCONTINUATION', studentId: row.studentId,
+      details: row.reason, status: row.status, tone: 'danger' as const,
+      action: row.status === 'SUBMITTED' ? <TableRowActions actions={[
+        { label: 'Approve discontinuation', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideDiscontinuation(row.id, { status: 'APPROVED', decisionNotes: 'Confirmed' }).then(() => { toast.success('Discontinuation approved.'); refresh() }) },
+        { label: 'Reject discontinuation', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideDiscontinuation(row.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() }) },
+      ]} /> : null,
+    })) : []),
+    ...(area === 'lifecycle' ? returns.map((row) => ({
+      id: `sr-${row.id}`, type: 'RETURN', studentId: row.studentId,
+      details: row.reason, status: row.status, tone: 'success' as const,
+      action: row.status === 'SUBMITTED' ? <TableRowActions actions={[
+        { label: 'Approve return-to-study', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideStudentReturn(row.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Return approved.'); refresh() }) },
+        { label: 'Reject return-to-study', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideStudentReturn(row.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() }) },
+      ]} /> : null,
+    })) : []),
+  ], (row) => row[sortKey], sortDirection)
 
   return (
     <Card className="live-table-card" style={{ marginTop: 16 }}>
@@ -561,38 +632,22 @@ function Check5StudentWorkflowDecisionPanel({ area, reloadKey, refresh }: { area
         </div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Type</th><th>Student ID</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Student ID" sortKey="studentId" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Details" sortKey="details" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Decision</th>
+        </tr></thead>
         <tbody>
-          {area === 'exams' && remarks.map((r) => <tr key={`rm-${r.id}`}>
-            <td><Badge tone="info">REMARK</Badge></td><td className="reference-code">{r.studentId.slice(0, 8)}</td>
-            <td>{r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td>{r.status === 'SUBMITTED' && <TableRowActions actions={[
-              { label: 'Approve remark request', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideResultsRemark(r.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Remark approved.'); refresh() }) },
-              { label: 'Reject remark request', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideResultsRemark(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() }) },
-            ]} />}</td>
+          {rows.map((row) => <tr key={row.id}>
+            <td><Badge tone={row.tone}>{row.type}</Badge></td>
+            <td className="reference-code">{row.studentId.slice(0, 8)}</td>
+            <td>{row.details}</td>
+            <td><Badge tone={statusTone(row.status)}>{row.status}</Badge></td>
+            <td>{row.action}</td>
           </tr>)}
-          {area === 'academic' && plans.map((p) => <tr key={`ip-${p.id}`}>
-            <td><Badge tone="purple">IMPROVEMENT PLAN</Badge></td><td className="reference-code">{p.studentId.slice(0, 8)}</td>
-            <td>Target GPA {p.targetGpa} · {p.summary}</td><td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
-            <td>{p.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateImprovementPlan(p.id, { status: 'COMPLETED', notes: 'Completed' }).then(() => { toast.success('Plan completed.'); refresh() })}>Mark completed</Button>}</td>
-          </tr>)}
-          {area === 'academic' && discontinuations.map((d) => <tr key={`dc-${d.id}`}>
-            <td><Badge tone="danger">DISCONTINUATION</Badge></td><td className="reference-code">{d.studentId.slice(0, 8)}</td>
-            <td>{d.reason}</td><td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
-            <td>{d.status === 'SUBMITTED' && <TableRowActions actions={[
-              { label: 'Approve discontinuation', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideDiscontinuation(d.id, { status: 'APPROVED', decisionNotes: 'Confirmed' }).then(() => { toast.success('Discontinuation approved.'); refresh() }) },
-              { label: 'Reject discontinuation', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideDiscontinuation(d.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() }) },
-            ]} />}</td>
-          </tr>)}
-          {area === 'lifecycle' && returns.map((rt) => <tr key={`sr-${rt.id}`}>
-            <td><Badge tone="success">RETURN</Badge></td><td className="reference-code">{rt.studentId.slice(0, 8)}</td>
-            <td>{rt.reason}</td><td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
-            <td>{rt.status === 'SUBMITTED' && <TableRowActions actions={[
-              { label: 'Approve return-to-study', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideStudentReturn(rt.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Return approved.'); refresh() }) },
-              { label: 'Reject return-to-study', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideStudentReturn(rt.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() }) },
-            ]} />}</td>
-          </tr>)}
-          {recordCount === 0 && <TableEmptyRow colSpan={5} message="No additional decisions are recorded for this submodule." />}
+          {rows.length === 0 && <TableEmptyRow colSpan={5} message="No additional decisions are recorded for this submodule." />}
         </tbody>
       </table></div>
     </Card>
@@ -614,13 +669,67 @@ export function StudentSelfWorkflowsPage() {
   const [activeView, setActiveView] = useState<'new' | 'activity'>('new')
   const [workflowCategory, setWorkflowCategory] = useState<StudentWorkflowCategory>('academic')
   const [workflowAction, setWorkflowAction] = useState<StudentWorkflowAction>('programme-change')
+  const [timetableSortKey, setTimetableSortKey] = useState('course')
+  const [timetableSortDirection, setTimetableSortDirection] = useState<TableSortDirection>('ascending')
+  const [activitySortKey, setActivitySortKey] = useState<'workflow' | 'details' | 'status' | 'submittedAt'>('submittedAt')
+  const [activitySortDirection, setActivitySortDirection] = useState<TableSortDirection>('descending')
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const sortTimetableBy = (key: string) => {
+    if (key === timetableSortKey) setTimetableSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setTimetableSortKey(key); setTimetableSortDirection('ascending') }
+  }
+  const sortActivityBy = (key: string) => {
+    if (key === activitySortKey) setActivitySortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setActivitySortKey(key as typeof activitySortKey); setActivitySortDirection(key === 'submittedAt' ? 'descending' : 'ascending') }
+  }
   const workflowOptions = studentWorkflowOptions[workflowCategory]
   const activeWorkflow = workflowOptions.find((option) => option.id === workflowAction) ?? workflowOptions[0]
   const submittedRequestCount = summary
     ? Object.values(summary).reduce((count, requests) => count + requests.length, 0)
     : 0
+  const submittedRequests = summary ? [
+    ...summary.programmeChanges.map((row) => ({
+      id: `pc-${row.id}`, workflow: 'Programme change', details: `${row.fromProgrammeLabel} → ${row.toProgrammeLabel}`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.courseAddDrops.map((row) => ({
+      id: `ad-${row.id}`, workflow: `Course ${row.actionType}`, details: `${row.courseLabel} (${row.periodLabel})`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.resultsAppeals.map((row) => ({
+      id: `ap-${row.id}`, workflow: `Results appeal (${row.appealReference})`, details: `${row.courseLabel} (${row.originalGrade})`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.specialExams.map((row) => ({
+      id: `se-${row.id}`, workflow: 'Special exam', details: `${row.courseLabel} (${row.periodLabel})`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.deferments.map((row) => ({
+      id: `df-${row.id}`, workflow: row.requestType, details: `${row.periodLabel} · ${row.reason}`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.complaints.map((row) => ({
+      id: `cm-${row.id}`, workflow: `Complaint (${row.ticketReference})`, details: row.subject,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.profileChanges.map((row) => ({
+      id: `pr-${row.id}`, workflow: `Profile change (${row.fieldName})`, details: row.requestedValue,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.creditTransfers.map((row) => ({
+      id: `ct-${row.id}`, workflow: `Credit transfer (${row.exemptionReference || 'Pending'})`,
+      details: `${row.previousCourseCode} → ${row.targetCourseLabel}`, status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.retakes.map((row) => ({
+      id: `rt-${row.id}`, workflow: `${row.examType} #${row.attemptNumber}`,
+      details: `${row.courseLabel} (${row.periodLabel})`, status: row.status, submittedAt: row.createdAt,
+    })),
+    ...summary.probationRecords.map((row) => ({
+      id: `pb-${row.id}`, workflow: 'Academic standing', details: `${row.standing} · GPA ${row.gpa} (${row.periodLabel})`,
+      status: row.status, submittedAt: row.createdAt,
+    })),
+  ] : []
 
   useEffect(() => {
     let active = true
@@ -926,8 +1035,17 @@ export function StudentSelfWorkflowsPage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>Published examination timetable ({timetables.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Course</th><th>Period</th><th>Date & Time</th><th>Venue</th><th>Status</th></tr></thead>
-          <tbody>{timetables.length ? timetables.map((t) => <tr key={t.id}>
+          <thead><tr>
+            <SortableTableHeader label="Course" sortKey="course" activeSortKey={timetableSortKey} direction={timetableSortDirection} onSort={sortTimetableBy} />
+            <SortableTableHeader label="Period" sortKey="period" activeSortKey={timetableSortKey} direction={timetableSortDirection} onSort={sortTimetableBy} />
+            <SortableTableHeader label="Date & Time" sortKey="date" activeSortKey={timetableSortKey} direction={timetableSortDirection} onSort={sortTimetableBy} />
+            <SortableTableHeader label="Venue" sortKey="venue" activeSortKey={timetableSortKey} direction={timetableSortDirection} onSort={sortTimetableBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={timetableSortKey} direction={timetableSortDirection} onSort={sortTimetableBy} />
+          </tr></thead>
+          <tbody>{timetables.length ? sortTableRows(timetables, (row) => ({
+            course: row.courseLabel, period: row.periodLabel, date: `${row.examDate} ${row.startTime}`,
+            venue: row.venue, status: row.status,
+          } as Record<string, string | number | null | undefined>)[timetableSortKey], timetableSortDirection).map((t) => <tr key={t.id}>
             <td><strong>{t.courseLabel}</strong></td><td>{t.periodLabel}</td>
             <td>{t.examDate} · {t.startTime}–{t.endTime}</td><td>{t.venue}</td>
             <td><Badge tone={statusTone(t.status)}>{t.status}</Badge></td>
@@ -938,18 +1056,18 @@ export function StudentSelfWorkflowsPage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h4>My submitted requests</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Workflow</th><th>Details</th><th>Status</th><th>Submitted</th></tr></thead>
-          <tbody>
-            {summary.programmeChanges.map((r) => <tr key={`pc-${r.id}`}><td>Programme change</td><td>{r.fromProgrammeLabel} → {r.toProgrammeLabel}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.courseAddDrops.map((r) => <tr key={`ad-${r.id}`}><td>Course {r.actionType}</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.resultsAppeals.map((r) => <tr key={`ap-${r.id}`}><td>Results appeal ({r.appealReference})</td><td>{r.courseLabel} ({r.originalGrade})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.specialExams.map((r) => <tr key={`se-${r.id}`}><td>Special exam</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.deferments.map((r) => <tr key={`df-${r.id}`}><td>{r.requestType}</td><td>{r.periodLabel} · {r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.complaints.map((r) => <tr key={`cm-${r.id}`}><td>Complaint ({r.ticketReference})</td><td>{r.subject}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.profileChanges.map((r) => <tr key={`pr-${r.id}`}><td>Profile change ({r.fieldName})</td><td>{r.requestedValue}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.creditTransfers.map((r) => <tr key={`ct-${r.id}`}><td>Credit transfer ({r.exemptionReference || 'Pending'})</td><td>{r.previousCourseCode} → {r.targetCourseLabel}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.retakes.map((r) => <tr key={`rt-${r.id}`}><td>{r.examType} #{r.attemptNumber}</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.probationRecords.map((r) => <tr key={`pb-${r.id}`}><td>Academic standing</td><td>{r.standing} · GPA {r.gpa} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
+          <thead><tr>
+            <SortableTableHeader label="Workflow" sortKey="workflow" activeSortKey={activitySortKey} direction={activitySortDirection} onSort={sortActivityBy} />
+            <SortableTableHeader label="Details" sortKey="details" activeSortKey={activitySortKey} direction={activitySortDirection} onSort={sortActivityBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={activitySortKey} direction={activitySortDirection} onSort={sortActivityBy} />
+            <SortableTableHeader label="Submitted" sortKey="submittedAt" activeSortKey={activitySortKey} direction={activitySortDirection} onSort={sortActivityBy} />
+          </tr></thead>
+          <tbody>{sortTableRows(submittedRequests, (row) => row[activitySortKey], activitySortDirection)
+            .map((row) => <tr key={row.id}>
+              <td>{row.workflow}</td><td>{row.details}</td>
+              <td><Badge tone={statusTone(row.status)}>{row.status}</Badge></td>
+              <td>{new Date(row.submittedAt).toLocaleString()}</td>
+            </tr>)}
             {submittedRequestCount === 0 && <TableEmptyRow colSpan={4} message="You have not submitted any workflow requests yet." />}
           </tbody>
         </table></div>

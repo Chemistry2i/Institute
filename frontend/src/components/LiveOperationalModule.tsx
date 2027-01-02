@@ -3,7 +3,7 @@ import { RefreshCw, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiOperationalRecord, type ApiOperationalStatus } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 
 type Props = { path: string; title: string }
 
@@ -17,6 +17,14 @@ export function LiveOperationalModule({ path, title }: Props) {
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [busyId, setBusyId] = useState('')
+  const [sortKey, setSortKey] = useState<'reference' | 'title' | 'subject' | 'context' | 'status' | 'createdAt'>('reference')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRecords = sortTableRows(records, (record) => record[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
 
   const load = async () => {
     setLoading(true)
@@ -50,10 +58,17 @@ export function LiveOperationalModule({ path, title }: Props) {
     {error && <ErrorState title="Could not load records" description={error} onRetry={() => void load()} />}
     {!loading && !error && <section className="live-table-card">
       <div className="table-wrapper"><table>
-        <thead><tr><th>Reference</th><th>Title</th><th>Subject</th><th>Context</th><th>Status</th><th>Updated</th>{can('operations:write') && <th>Action</th>}</tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Reference" sortKey="reference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Title" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Subject" sortKey="subject" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Context" sortKey="context" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Updated" sortKey="createdAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          {can('operations:write') && <th>Action</th>}</tr></thead>
         <tbody>
           {records.length === 0 ? <TableEmptyRow colSpan={can('operations:write') ? 7 : 6} message="No operational records. There are no server records for this work area yet." /> :
-            records.map((record) => <tr key={record.id}>
+            sortedRecords.map((record) => <tr key={record.id}>
               <td>{record.reference}</td><td><strong>{record.title}</strong></td><td>{record.subject}</td><td>{record.context || '—'}</td>
               <td><Badge tone={record.status === 'NEEDS_ATTENTION' || record.status === 'REJECTED' ? 'danger' : record.status === 'APPROVED' || record.status === 'PUBLISHED' ? 'success' : 'neutral'}>{record.status.replace(/_/g, ' ')}</Badge></td>
               <td>{new Date(record.createdAt).toLocaleDateString()}</td>

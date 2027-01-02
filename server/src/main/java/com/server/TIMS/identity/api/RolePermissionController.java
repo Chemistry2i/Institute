@@ -300,15 +300,30 @@ public class RolePermissionController {
                                        @RequestParam(required = false) Boolean active,
                                        @RequestParam(required = false) String roleName,
                                        @RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "50") int size) {
+                                       @RequestParam(defaultValue = "50") int size,
+                                       @RequestParam(defaultValue = "name") String sort,
+                                       @RequestParam(defaultValue = "asc") String direction) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
+        Sort.Direction sortDirection;
+        try {
+            sortDirection = Sort.Direction.fromString(direction);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Direction must be asc or desc");
+        }
+        Sort userSort = switch (sort) {
+            case "name" -> Sort.by(new Sort.Order(sortDirection, "lastName"),
+                new Sort.Order(sortDirection, "firstName"));
+            case "email" -> Sort.by(new Sort.Order(sortDirection, "email"));
+            case "status" -> Sort.by(new Sort.Order(sortDirection, "active"));
+            default -> throw new IllegalArgumentException("Unsupported user sort field");
+        };
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalized = query == null || query.isBlank() ? null : query.trim();
         String normalizedRole = roleName == null || roleName.isBlank() ? null : roleName.trim();
         return users.searchUsersByInstitution(institutionId, normalized, active, normalizedRole,
-                PageRequest.of(page, size, Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"))))
+                PageRequest.of(page, size, userSort))
             .map(this::toUser);
     }
 

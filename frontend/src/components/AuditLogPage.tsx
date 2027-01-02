@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent, type ApiAuditFilterOptions } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, type TableSortDirection } from './ui'
 
 type AuditFieldChange = { field: string; before: string | null; after: string | null }
 
@@ -47,6 +47,8 @@ export function AuditLogPage() {
   })
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
+  const [sortKey, setSortKey] = useState<'occurredAt' | 'action' | 'resource' | 'details' | 'deviceType' | 'location'>('occurredAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
   const [rows, setRows] = useState<ApiAuditEvent[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -89,6 +91,15 @@ export function AuditLogPage() {
     setToDate('')
     setPage(0)
   }
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(nextKey)
+      setSortDirection(nextKey === 'occurredAt' ? 'descending' : 'ascending')
+    }
+    setPage(0)
+  }
 
   const exportAudit = async () => {
     try {
@@ -124,7 +135,7 @@ export function AuditLogPage() {
     let active = true
     const timer = window.setTimeout(() => {
       setLoading(true)
-      void admissionsApi.auditEvents(query, page, pageSize, filters)
+      void admissionsApi.auditEvents(query, page, pageSize, filters, sortKey, sortDirection)
         .then((result) => {
           if (!active) return
           if (!Array.isArray(result?.content) || !Number.isFinite(result.totalElements)) {
@@ -141,7 +152,7 @@ export function AuditLogPage() {
       window.clearTimeout(timer)
     }
   }, [query, actorFilter, actionFilter, resourceFilter, deviceTypeFilter, browserFilter,
-    operatingSystemFilter, fromDate, toDate, page, pageSize, reloadKey, can])
+    operatingSystemFilter, fromDate, toDate, page, pageSize, sortKey, sortDirection, reloadKey, can])
 
   if (!can('audit.read') && !can('administration.manage')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have audit log access.</p></Card>
@@ -212,7 +223,15 @@ export function AuditLogPage() {
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div><h4>Audit events</h4><p>{total} events · Device details are inferred from the request; location is approximate and uses local GeoIP data when configured.</p></div></div>
       {loading ? <TableSkeleton rows={5} columns={8} label="Loading audit events" /> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Detail</th><th>Actor</th><th>Client</th><th>Location</th><th>Actions</th></tr></thead>
+        <div className="table-responsive"><table className="data-table"><thead><tr>
+          <SortableTableHeader label="Time" sortKey="occurredAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Action" sortKey="action" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Resource" sortKey="resource" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Detail" sortKey="details" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Actor</th>
+          <SortableTableHeader label="Client" sortKey="deviceType" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Actions</th></tr></thead>
           <tbody>{auditRows.length ? auditRows.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>
             <td><Badge tone="info">{event.action}</Badge></td>

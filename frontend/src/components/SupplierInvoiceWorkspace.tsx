@@ -3,7 +3,7 @@ import { Check, CheckCircle2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiProcurementPurchaseOrder, type ApiSupplierInvoice } from '../admissions-api'
-import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
+import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 
 export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
   canManage: boolean; canApprove: boolean
@@ -12,6 +12,8 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
   const [orders, setOrders] = useState<ApiProcurementPurchaseOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'invoiceNumber' | 'purchaseOrder' | 'amount' | 'status' | 'paymentReference'>('invoiceNumber')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -92,6 +94,16 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
   }
 
   const selectedOrder = (orderId: string) => orders.find((order) => order.id === orderId)
+  const sortedInvoices = sortTableRows(invoices, (invoice) => {
+    if (sortKey === 'purchaseOrder') return selectedOrder(invoice.purchaseOrderId)?.orderNumber ?? invoice.purchaseOrderId
+    if (sortKey === 'amount') return invoice.amount
+    return invoice[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
 
   return <div className="supplier-invoice-workspace">
     {canManage && <Card className="live-table-card">
@@ -112,10 +124,16 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
     <Card className="live-table-card">
       <div className="table-card-head"><div><h4>Supplier invoices ({invoices.length})</h4><p>Manual settlement references are recorded against approved invoices.</p></div></div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Invoice</th><th>Purchase order</th><th>Amount</th><th>Status</th><th>Settlement evidence</th><th>Action</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Invoice" sortKey="invoiceNumber" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Purchase order" sortKey="purchaseOrder" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Amount" sortKey="amount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Settlement evidence" sortKey="paymentReference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Action</th></tr></thead>
         <tbody>{loading ? <TableEmptyRow colSpan={6} message="Loading supplier invoices…" /> : invoices.length === 0
           ? <TableEmptyRow colSpan={6} message="No supplier invoices have been registered." />
-          : invoices.map((invoice) => {
+          : sortedInvoices.map((invoice) => {
             const order = selectedOrder(invoice.purchaseOrderId)
             return <tr key={invoice.id}>
               <td><strong>{invoice.invoiceNumber}</strong></td>

@@ -11,7 +11,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, TableEmptyRow } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, SortableTableHeader, TableEmptyRow, sortTableRows, type TableSortDirection } from './ui'
 
 const STATUS_FLOW: Record<string, string[]> = {
   OPEN: ['UNDER_INVESTIGATION', 'CLOSED'],
@@ -31,6 +31,8 @@ export function StaffDisciplinaryPanel() {
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<ApiStaffDisciplinaryCase | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'caseReference' | 'staff' | 'category' | 'status' | 'reportedAt'>('caseReference')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   const refresh = () => setReloadKey((key) => key + 1)
 
@@ -54,6 +56,15 @@ export function StaffDisciplinaryPanel() {
   const staffName = (accountId: string | null | undefined) => {
     const match = staff.find((person) => person.accountId === accountId)
     return match ? `${match.firstName} ${match.lastName}` : (accountId ? `Staff ${accountId.slice(0, 8)}` : '—')
+  }
+  const sortedCases = sortTableRows(cases, (row) => {
+    if (sortKey === 'staff') return staffName(row.staffAccountId)
+    return row[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
   }
 
   const createCase = async (event: FormEvent<HTMLFormElement>) => {
@@ -94,8 +105,14 @@ export function StaffDisciplinaryPanel() {
         {canManage && <Button type="button" onClick={() => setCreating(true)}><Plus size={14} /> Open case</Button>}
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Case</th><th>Staff member</th><th>Category</th><th>Status</th><th>Reported</th><th>Actions</th></tr></thead>
-        <tbody>{cases.length ? cases.map((row) => <tr key={row.id}>
+        <thead><tr>
+          <SortableTableHeader label="Case" sortKey="caseReference" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Staff member" sortKey="staff" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Category" sortKey="category" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Reported" sortKey="reportedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Actions</th></tr></thead>
+        <tbody>{sortedCases.length ? sortedCases.map((row) => <tr key={row.id}>
           <td><strong className="reference-code">{row.caseReference}</strong><small>{row.allegation.slice(0, 80)}{row.allegation.length > 80 ? '…' : ''}</small></td>
           <td>{staffName(row.staffAccountId)}<small>{row.staffNumber ?? ''}</small></td>
           <td>{row.category}</td>

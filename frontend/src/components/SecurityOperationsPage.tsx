@@ -11,7 +11,7 @@ import {
   type ApiUserSession,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, SortableTableHeader, sortTableRows, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch, type TableSortDirection } from './ui'
 
 export function SecurityOperationsPage() {
   const { can } = useAppContext()
@@ -22,23 +22,31 @@ export function SecurityOperationsPage() {
   const [accountQuery, setAccountQuery] = useState('')
   const [accountPage, setAccountPage] = useState(0)
   const [accountPageSize, setAccountPageSize] = useState(25)
+  const [accountSort, setAccountSort] = useState<'name'|'email'|'status'>('name')
+  const [accountSortDirection, setAccountSortDirection] = useState<TableSortDirection>('ascending')
   const [accountTotal, setAccountTotal] = useState(0)
   const [accountsLoading, setAccountsLoading] = useState(true)
   const [accountsError, setAccountsError] = useState('')
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null)
   const [accountSessions, setAccountSessions] = useState<ApiUserSession[]>([])
+  const [sessionSortKey, setSessionSortKey] = useState<'issuedAt' | 'expiresAt' | 'status'>('issuedAt')
+  const [sessionSortDirection, setSessionSortDirection] = useState<TableSortDirection>('descending')
   const [sessionsLoading, setSessionsLoading] = useState(false)
   const [sessionsError, setSessionsError] = useState('')
   const [sessionReason, setSessionReason] = useState('')
   const [mfaRecoveryTargetId, setMfaRecoveryTargetId] = useState<string | null>(null)
   const [mfaRecoveryReason, setMfaRecoveryReason] = useState('')
   const [mfaRecoveryRequests, setMfaRecoveryRequests] = useState<ApiMfaRecoveryRequest[]>([])
+  const [mfaSortKey, setMfaSortKey] = useState<'account' | 'requestedAt' | 'status'>('requestedAt')
+  const [mfaSortDirection, setMfaSortDirection] = useState<TableSortDirection>('descending')
   const [mfaDecisionReason, setMfaDecisionReason] = useState('')
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [events, setEvents] = useState<ApiSecurityEvent[]>([])
   const [eventTotal, setEventTotal] = useState(0)
   const [eventPage, setEventPage] = useState(0)
   const [eventPageSize, setEventPageSize] = useState(25)
+  const [eventSort, setEventSort] = useState<'time'|'event'>('time')
+  const [eventSortDirection, setEventSortDirection] = useState<TableSortDirection>('descending')
   const [eventFrom, setEventFrom] = useState('')
   const [eventTo, setEventTo] = useState('')
   const [eventType, setEventType] = useState('')
@@ -53,7 +61,7 @@ export function SecurityOperationsPage() {
     let active = true
     setAccountsLoading(true)
     setAccountsError('')
-    void admissionsApi.securityAccounts(accountQuery, accountPage, accountPageSize)
+    void admissionsApi.securityAccounts(accountQuery, accountPage, accountPageSize, accountSort, accountSortDirection === 'ascending' ? 'asc' : 'desc')
       .then((result) => {
         if (!active) return
         setAccounts(result.content)
@@ -67,7 +75,7 @@ export function SecurityOperationsPage() {
       })
       .finally(() => { if (active) setAccountsLoading(false) })
     return () => { active = false }
-  }, [accountQuery, accountPage, accountPageSize, reloadKey, canReadAccounts])
+  }, [accountQuery, accountPage, accountPageSize, accountSort, accountSortDirection, reloadKey, canReadAccounts])
 
   useEffect(() => {
     if (!canRead) return
@@ -80,7 +88,7 @@ export function SecurityOperationsPage() {
       eventType: eventType || undefined,
       outcome: eventOutcome || undefined,
       accountQuery: eventAccountQuery || undefined,
-    })
+    }, eventSort, eventSortDirection === 'ascending' ? 'asc' : 'desc')
       .then((result) => {
         if (!active) return
         setEvents(result.content)
@@ -94,7 +102,26 @@ export function SecurityOperationsPage() {
       })
       .finally(() => { if (active) setEventsLoading(false) })
     return () => { active = false }
-  }, [reloadKey, eventPage, eventPageSize, eventFrom, eventTo, eventType, eventOutcome, eventAccountQuery, canRead])
+  }, [reloadKey, eventPage, eventPageSize, eventFrom, eventTo, eventType, eventOutcome, eventAccountQuery, eventSort, eventSortDirection, canRead])
+
+  const sortAccountsBy = (key: string) => {
+    if (key === accountSort) setAccountSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setAccountSort(key as typeof accountSort); setAccountSortDirection('ascending') }
+    setAccountPage(0)
+  }
+  const sortEventsBy = (key: string) => {
+    if (key === eventSort) setEventSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setEventSort(key as typeof eventSort); setEventSortDirection(key === 'time' ? 'descending' : 'ascending') }
+    setEventPage(0)
+  }
+  const sortSessionsBy = (key: string) => {
+    if (key === sessionSortKey) setSessionSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSessionSortKey(key as typeof sessionSortKey); setSessionSortDirection('ascending') }
+  }
+  const sortMfaRequestsBy = (key: string) => {
+    if (key === mfaSortKey) setMfaSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setMfaSortKey(key as typeof mfaSortKey); setMfaSortDirection(key === 'requestedAt' ? 'descending' : 'ascending') }
+  }
 
   useEffect(() => {
     if (!canManage) return
@@ -245,7 +272,7 @@ export function SecurityOperationsPage() {
       {eventsError && <p className="system-admin-error" role="alert">{eventsError}</p>}
       {eventsLoading ? <TableSkeleton rows={4} columns={5} label="Loading security events" />
         : <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Time</th><th>Account</th><th>Event</th><th>Outcome</th><th>Related record</th></tr></thead>
+          <thead><tr><SortableTableHeader label="Time" sortKey="time" activeSortKey={eventSort} direction={eventSortDirection} onSort={sortEventsBy} /><th>Account</th><SortableTableHeader label="Event" sortKey="event" activeSortKey={eventSort} direction={eventSortDirection} onSort={sortEventsBy} /><th>Outcome</th><th>Related record</th></tr></thead>
           <tbody>{events.length ? events.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>
             <td>{event.accountLabel ?? '—'}</td>
@@ -269,7 +296,7 @@ export function SecurityOperationsPage() {
       {accountsError && <p className="system-admin-error" role="alert">{accountsError}</p>}
       {accountsLoading ? <TableSkeleton rows={5} columns={4} label="Loading account MFA status" />
         : <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Account</th><th>Roles</th><th>Account status</th><th>MFA methods</th><th>Sessions</th>{canManage && <th>Recovery</th>}</tr></thead>
+          <thead><tr><SortableTableHeader label="Account" sortKey="name" activeSortKey={accountSort} direction={accountSortDirection} onSort={sortAccountsBy} /><th>Roles</th><SortableTableHeader label="Account status" sortKey="status" activeSortKey={accountSort} direction={accountSortDirection} onSort={sortAccountsBy} /><th>MFA methods</th><th>Sessions</th>{canManage && <th>Recovery</th>}</tr></thead>
           <tbody>{accounts.length ? accounts.map((account) => {
             const methods = [
               account.emailMfaEnabled ? 'Email' : '',
@@ -322,8 +349,17 @@ export function SecurityOperationsPage() {
             placeholder="Required to approve or reject" />
         </label>
         {mfaRecoveryRequests.length ? <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Target account</th><th>Request</th><th>Status</th><th>Decision</th></tr></thead>
-          <tbody>{mfaRecoveryRequests.map((item) => {
+          <thead><tr>
+            <SortableTableHeader label="Target account" sortKey="account" activeSortKey={mfaSortKey} direction={mfaSortDirection} onSort={sortMfaRequestsBy} />
+            <SortableTableHeader label="Request" sortKey="requestedAt" activeSortKey={mfaSortKey} direction={mfaSortDirection} onSort={sortMfaRequestsBy} />
+            <SortableTableHeader label="Status" sortKey="status" activeSortKey={mfaSortKey} direction={mfaSortDirection} onSort={sortMfaRequestsBy} />
+            <th>Decision</th>
+          </tr></thead>
+          <tbody>{sortTableRows(mfaRecoveryRequests, (item) => {
+            const target = accounts.find((account) => account.id === item.targetAccountId)
+            if (mfaSortKey === 'account') return target ? `${target.firstName} ${target.lastName}` : item.targetAccountId
+            return mfaSortKey === 'requestedAt' ? item.requestedAt : item.status
+          }, mfaSortDirection).map((item) => {
             const target = accounts.find((account) => account.id === item.targetAccountId)
             const canDecide = item.status === 'PENDING' && currentUser?.id !== item.requestedBy
             return <tr key={item.id}>
@@ -356,8 +392,19 @@ export function SecurityOperationsPage() {
         {sessionsError && <p className="system-admin-error" role="alert">{sessionsError}</p>}
         {sessionsLoading ? <TableSkeleton rows={3} columns={4} label="Loading account sessions" />
           : <div className="table-responsive"><table className="data-table">
-            <thead><tr><th>Issued</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>{accountSessions.length ? accountSessions.map((session) => {
+            <thead><tr>
+              <SortableTableHeader label="Issued" sortKey="issuedAt" activeSortKey={sessionSortKey} direction={sessionSortDirection} onSort={sortSessionsBy} />
+              <SortableTableHeader label="Expires" sortKey="expiresAt" activeSortKey={sessionSortKey} direction={sessionSortDirection} onSort={sortSessionsBy} />
+              <SortableTableHeader label="Status" sortKey="status" activeSortKey={sessionSortKey} direction={sessionSortDirection} onSort={sortSessionsBy} />
+              <th>Action</th>
+            </tr></thead>
+            <tbody>{accountSessions.length ? sortTableRows(accountSessions, (session) => {
+              if (sessionSortKey === 'status') {
+                const active = !session.revokedAt && new Date(session.expiresAt).getTime() > Date.now()
+                return active ? 'Active' : session.revokedAt ? 'Revoked' : 'Expired'
+              }
+              return session[sessionSortKey]
+            }, sessionSortDirection).map((session) => {
               const isActive = !session.revokedAt && new Date(session.expiresAt).getTime() > Date.now()
               return <tr key={session.id}>
                 <td>{new Date(session.issuedAt).toLocaleString()}</td>

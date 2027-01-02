@@ -3,7 +3,7 @@ import { Download, History, KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2,
 import toast from 'react-hot-toast'
 import { confirmAction } from '../lib/alerts'
 import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleApprovalRequest, type ApiRoleTemplate } from '../admissions-api'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, SortableTableHeader, sortTableRows, TablePagination, TableSkeleton, ToolbarSearch, type TableSortDirection } from './ui'
 
 const privilegedPermissionCodes = new Set([
   'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
@@ -55,10 +55,18 @@ export function UsersRolesPage() {
   const [userRoleFilter, setUserRoleFilter] = useState('')
   const [userPageNumber, setUserPageNumber] = useState(0)
   const [userPageSize, setUserPageSize] = useState(25)
+  const [userSort, setUserSort] = useState<'name' | 'email' | 'status'>('name')
+  const [userSortDirection, setUserSortDirection] = useState<TableSortDirection>('ascending')
   const [approvalStatusFilter, setApprovalStatusFilter] = useState('PENDING')
   const [approvalQuery, setApprovalQuery] = useState('')
   const [approvalPage, setApprovalPage] = useState(0)
   const [approvalPageSize, setApprovalPageSize] = useState(10)
+  const [roleSortKey, setRoleSortKey] = useState<'name' | 'permissions'>('name')
+  const [roleSortDirection, setRoleSortDirection] = useState<TableSortDirection>('ascending')
+  const [approvalSortKey, setApprovalSortKey] = useState<'requestedAt' | 'accountName' | 'status'>('requestedAt')
+  const [approvalSortDirection, setApprovalSortDirection] = useState<TableSortDirection>('descending')
+  const [permissionSortKey, setPermissionSortKey] = useState<'code' | 'description'>('code')
+  const [permissionSortDirection, setPermissionSortDirection] = useState<TableSortDirection>('ascending')
   const [loading, setLoading] = useState(true)
   const [platformAdmin, setPlatformAdmin] = useState(false)
   const [currentUserId, setCurrentUserId] = useState('')
@@ -94,6 +102,13 @@ export function UsersRolesPage() {
   const selectedPermission = permissions.find((item) => item.code === selectedPermissionCode) ?? null
   const filteredRoles = roles.filter((item) =>
     `${item.displayName} ${item.description}`.toLowerCase().includes(roleQuery.toLowerCase()))
+  const sortedRoles = sortTableRows(filteredRoles, (role) => roleSortKey === 'name'
+    ? role.displayName : role.permissionCodes.length, roleSortDirection)
+  const sortedApprovalRequests = sortTableRows(approvalRequests, (request) => ({
+    requestedAt: request.requestedAt, accountName: request.accountName, status: request.status,
+  }[approvalSortKey]), approvalSortDirection)
+  const sortedPermissions = sortTableRows(permissions, (permission) =>
+    permission[permissionSortKey], permissionSortDirection)
   const addedSensitiveRoles = roles.filter((item) =>
     isSensitiveRole(item) && draftRoles.includes(item.name) && !selectedUser?.roleNames.includes(item.name))
   const currentUserRoleNames = selectedUser?.roleNames ?? []
@@ -152,7 +167,7 @@ export function UsersRolesPage() {
       admissionsApi.identityUsers(userQuery, userPageNumber, userPageSize, {
         active: userStatusFilter === '' ? undefined : userStatusFilter === 'active',
         roleName: userRoleFilter || undefined,
-      })
+      }, userSort, userSortDirection === 'ascending' ? 'asc' : 'desc')
         .then((page) => {
           if (!active) return
           setUserPage(page)
@@ -163,7 +178,16 @@ export function UsersRolesPage() {
         .finally(() => { if (active) setUsersLoading(false) })
     }, 180)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [userQuery, userPageNumber, userPageSize, userStatusFilter, userRoleFilter, reloadKey])
+  }, [userQuery, userPageNumber, userPageSize, userStatusFilter, userRoleFilter, userSort, userSortDirection, reloadKey])
+
+  const sortUsersBy = (key: string) => {
+    if (key === userSort) setUserSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setUserSort(key as typeof userSort)
+      setUserSortDirection('ascending')
+    }
+    setUserPageNumber(0)
+  }
 
   useEffect(() => {
     if (!selectedUser) {
@@ -450,7 +474,7 @@ export function UsersRolesPage() {
       {activeTab === 'roles' && <div className="users-layout">
         <Card className="roles-card">
           <div className="table-card-head"><div><h4>Role templates</h4><p>{filteredRoles.length} available templates</p></div><ShieldCheck size={19} className="header-icon" /></div>
-          <div className="role-list">{filteredRoles.map((item) => <div className="role-list-entry" key={item.name}>
+          <div className="role-list">{sortedRoles.map((item) => <div className="role-list-entry" key={item.name}>
             <button type="button" className={`role-list-item ${item.name === selectedRole?.name ? 'selected' : ''}`}
               onClick={() => setSelectedRoleName(item.name)}>
               <span className="role-avatar" style={{ background: item.systemRole ? '#475569' : '#16856B' }}>
@@ -484,7 +508,7 @@ export function UsersRolesPage() {
                 {comparisonRole && <Badge tone="neutral">{selectedRole.permissionCodes.length - permissionOnlyToSelected.length} shared grants</Badge>}
               </div>
             </div>
-            <div className="permission-grid">{permissions.map((permission) => {
+            <div className="permission-grid">{sortedPermissions.map((permission) => {
               const granted = selectedRole.permissionCodes.includes(permission.code)
               const compared = comparisonRole?.permissionCodes.includes(permission.code) ?? false
               return <div className={`permission-row ${granted ? '' : 'permission-row-denied'}`} key={permission.code}>
@@ -522,7 +546,7 @@ export function UsersRolesPage() {
         {historyError && <p role="alert">{historyError}</p>}
         {approvalsLoading ? <TableSkeleton rows={2} columns={5} label="Loading privileged role approvals" /> :
           approvalRequests.length ? <>
-            <div className="role-approval-list">{approvalRequests.slice(approvalPage * approvalPageSize, approvalPage * approvalPageSize + approvalPageSize).map((request) => {
+            <div className="role-approval-list">{sortedApprovalRequests.slice(approvalPage * approvalPageSize, approvalPage * approvalPageSize + approvalPageSize).map((request) => {
               const selfReview = request.requestedBy === currentUserId || request.accountId === currentUserId
               const isPending = request.status === 'PENDING'
               return <article className="role-approval-item" key={request.id}>
@@ -556,7 +580,7 @@ export function UsersRolesPage() {
           <p>Permission codes are immutable because APIs enforce them; only platform administrators can edit this catalogue.</p></div>
           {platformAdmin && <Button type="button" size="sm" variant="outline" onClick={() => setPermissionEditor(null)}><Plus size={15} /> New permission</Button>}
         </div>
-        {permissions.length ? <div className="permission-admin-list">{permissions.map((permission) =>
+        {permissions.length ? <div className="permission-admin-list">{sortedPermissions.map((permission) =>
           <div className={`permission-admin-row ${permission.code === selectedPermission?.code ? 'selected' : ''}`} key={permission.code}>
             <button type="button" onClick={() => setSelectedPermissionCode(permission.code)}>
               <strong>{permission.code}</strong><span>{permission.description}</span>
@@ -588,11 +612,11 @@ export function UsersRolesPage() {
           <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
           
         </div>
-        {usersLoading ? <TableSkeleton rows={5} columns={4} label="Loading accounts" /> :
+        {usersLoading ? <TableSkeleton rows={5} columns={5} label="Loading accounts" /> :
           userPage?.content.length ? <div className="table-responsive"><table className="data-table">
-            <thead><tr><th>Account</th><th>Status</th><th>Assigned roles</th><th>Action</th></tr></thead>
+            <thead><tr><SortableTableHeader label="Account" sortKey="name" activeSortKey={userSort} direction={userSortDirection} onSort={sortUsersBy} /><SortableTableHeader label="Email" sortKey="email" activeSortKey={userSort} direction={userSortDirection} onSort={sortUsersBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={userSort} direction={userSortDirection} onSort={sortUsersBy} /><th>Assigned roles</th><th>Action</th></tr></thead>
             <tbody>{userPage.content.map((user) => <tr key={user.id}>
-              <td><strong>{user.firstName} {user.lastName}</strong><small>{user.email}</small></td>
+              <td><strong>{user.firstName} {user.lastName}</strong></td><td>{user.email}</td>
               <td><Badge tone={user.active ? 'success' : 'neutral'}>{user.active ? 'Active' : 'Inactive'}</Badge></td>
               <td>{user.roleNames.map((name) => roles.find((item) => item.name === name)?.displayName ?? name).join(', ') || 'No roles'}</td>
               <td><Button type="button" size="sm" variant={user.id === selectedUserId ? 'outline' : 'ghost'}

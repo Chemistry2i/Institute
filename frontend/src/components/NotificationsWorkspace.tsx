@@ -10,7 +10,7 @@ import {
   type ApiNotificationSchedule,
   type ApiNotificationTemplate,
 } from '../admissions-api'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, Skeleton, SortableTableHeader, sortTableRows, type TableSortDirection } from './ui'
 import { CommunicationCampaigns } from './CommunicationCampaigns'
 import { PhoneNumberInput } from './PhoneNumberInput'
 
@@ -88,6 +88,10 @@ export function NotificationsWorkspace() {
   const [scheduleEnd, setScheduleEnd] = useState('')
   const [selectedHistory, setSelectedHistory] = useState<ApiNotificationDeliveryHistory | null>(null)
   const [deliveryFilter, setDeliveryFilter] = useState('ALL')
+  const [templateSortKey, setTemplateSortKey] = useState<'name' | 'category' | 'variables' | 'active'>('name')
+  const [templateSortDirection, setTemplateSortDirection] = useState<TableSortDirection>('ascending')
+  const [scheduleSortKey, setScheduleSortKey] = useState<'template' | 'recipient' | 'channels' | 'frequency' | 'nextRunAt' | 'active'>('nextRunAt')
+  const [scheduleSortDirection, setScheduleSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -252,6 +256,28 @@ export function NotificationsWorkspace() {
       || notification.deliveries.some((delivery) =>
         delivery.status === deliveryFilter || delivery.channel === deliveryFilter),
   ), [notifications, deliveryFilter])
+  const sortedTemplates = sortTableRows(templates, (template) => {
+    if (templateSortKey === 'variables') return template.allowedVariables.join(', ')
+    if (templateSortKey === 'active') return template.active ? 'Active' : 'Archived'
+    return template[templateSortKey]
+  }, templateSortDirection)
+  const sortedSchedules = sortTableRows(schedules, (schedule) => {
+    if (scheduleSortKey === 'template') return templates.find((template) => template.id === schedule.templateId)?.name ?? schedule.templateId
+    if (scheduleSortKey === 'recipient') return schedule.recipientEmail ?? schedule.recipientPhone
+    if (scheduleSortKey === 'channels') return [schedule.emailEnabled && 'Email', schedule.smsEnabled && 'SMS'].filter(Boolean).join(' + ')
+    if (scheduleSortKey === 'active') return schedule.active ? 'Active' : 'Inactive'
+    return schedule[scheduleSortKey]
+  }, scheduleSortDirection)
+  const sortTemplatesBy = (key: string) => {
+    const nextKey = key as typeof templateSortKey
+    if (templateSortKey === nextKey) setTemplateSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setTemplateSortKey(nextKey); setTemplateSortDirection('ascending') }
+  }
+  const sortSchedulesBy = (key: string) => {
+    const nextKey = key as typeof scheduleSortKey
+    if (scheduleSortKey === nextKey) setScheduleSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setScheduleSortKey(nextKey); setScheduleSortDirection('ascending') }
+  }
 
   if (!can('communications.view')) {
     return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={24} /></div>
@@ -299,8 +325,13 @@ export function NotificationsWorkspace() {
       <Card className="module-table-card">
         <div className="card-header"><div><h2>Message templates</h2><p>Variables use double braces, for example {'{{firstName}}'}.</p></div></div>
         {templates.length ? <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Template</th><th>Category</th><th>Variables</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>{templates.map((template) => <tr key={template.id}>
+          <thead><tr>
+            <SortableTableHeader label="Template" sortKey="name" activeSortKey={templateSortKey} direction={templateSortDirection} onSort={sortTemplatesBy} />
+            <SortableTableHeader label="Category" sortKey="category" activeSortKey={templateSortKey} direction={templateSortDirection} onSort={sortTemplatesBy} />
+            <SortableTableHeader label="Variables" sortKey="variables" activeSortKey={templateSortKey} direction={templateSortDirection} onSort={sortTemplatesBy} />
+            <SortableTableHeader label="Status" sortKey="active" activeSortKey={templateSortKey} direction={templateSortDirection} onSort={sortTemplatesBy} />
+            <th>Actions</th></tr></thead>
+          <tbody>{sortedTemplates.map((template) => <tr key={template.id}>
             <td><strong>{template.name}</strong><small>{template.templateKey}</small></td>
             <td>{template.category}</td><td>{template.allowedVariables.join(', ') || 'None'}</td>
             <td><Badge tone={template.active ? 'success' : 'neutral'}>{template.active ? 'Active' : 'Archived'}</Badge></td>
@@ -382,8 +413,15 @@ export function NotificationsWorkspace() {
       <Card className="module-table-card notification-schedules-card">
         <div className="card-header"><div><h2>Schedules</h2><p>One-time and recurring message jobs.</p></div></div>
         {schedules.length ? <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Template</th><th>Recipient</th><th>Channels</th><th>Frequency</th><th>Next run</th><th>Status</th><th /></tr></thead>
-          <tbody>{schedules.map((schedule) => <tr key={schedule.id}>
+          <thead><tr>
+            <SortableTableHeader label="Template" sortKey="template" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <SortableTableHeader label="Recipient" sortKey="recipient" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <SortableTableHeader label="Channels" sortKey="channels" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <SortableTableHeader label="Frequency" sortKey="frequency" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <SortableTableHeader label="Next run" sortKey="nextRunAt" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <SortableTableHeader label="Status" sortKey="active" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
+            <th /></tr></thead>
+          <tbody>{sortedSchedules.map((schedule) => <tr key={schedule.id}>
             <td>{templates.find((template) => template.id === schedule.templateId)?.name ?? schedule.templateId}</td>
             <td>{schedule.recipientEmail ?? schedule.recipientPhone ?? '—'}</td>
             <td>{[schedule.emailEnabled && 'Email', schedule.smsEnabled && 'SMS'].filter(Boolean).join(' + ')}</td>
@@ -457,9 +495,27 @@ function NotificationDeliveryTable({ notifications, canWrite, onRetry, onHistory
   notifications: ApiNotification[]; canWrite: boolean
   onRetry: (id: string) => void; onHistory: (id: string) => void
 }) {
+  const [sortKey, setSortKey] = useState<'createdAt' | 'recipient' | 'subject' | 'category' | 'status'>('createdAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
+  const sortedNotifications = sortTableRows(notifications, (notification) => {
+    if (sortKey === 'recipient') return notification.recipient ?? notification.recipientPhone
+    if (sortKey === 'status') return deliverySummary(notification)
+    return notification[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection(nextKey === 'createdAt' ? 'descending' : 'ascending') }
+  }
   return <div className="table-responsive"><table className="data-table">
-    <thead><tr><th>Created</th><th>Recipient</th><th>Message</th><th>Category</th><th>Channel status</th><th>Action</th></tr></thead>
-    <tbody>{notifications.map((notification) => <tr key={notification.id}>
+    <thead><tr>
+      <SortableTableHeader label="Created" sortKey="createdAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Recipient" sortKey="recipient" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Message" sortKey="subject" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Category" sortKey="category" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Channel status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Action</th></tr></thead>
+    <tbody>{sortedNotifications.map((notification) => <tr key={notification.id}>
       <td>{new Date(notification.createdAt).toLocaleString()}</td>
       <td>{notification.recipient ?? notification.recipientPhone ?? '—'}</td>
       <td><strong>{notification.subject}</strong><small>{notification.body.slice(0, 100)}{notification.body.length > 100 ? '…' : ''}</small></td>

@@ -24,7 +24,7 @@ import {
   type ApiCurriculum,
   type ApiGradingScale,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, sortTableRows, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch, type TableSortDirection } from './ui'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicRecordViewModal } from './LiveAcademicStructure'
@@ -130,6 +130,8 @@ function CampusPage({ campuses, units, programmes, loading, onChanged }: {
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -163,8 +165,16 @@ function CampusPage({ campuses, units, programmes, loading, onChanged }: {
   const filtered = campuses.filter((campus) =>
     (!query.trim() || `${campus.code} ${campus.name} ${campus.location ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())) &&
     (status === 'ALL' || (status === 'ACTIVE' ? campus.active : !campus.active)))
-  const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
-  const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sorted = sortTableRows(filtered, (campus) => sortKey === 'active'
+    ? campus.active ? 'Active' : 'Inactive'
+    : campus[sortKey as 'code' | 'name' | 'location'] ?? '', sortDirection)
+  const activePage = Math.min(page, Math.max(0, Math.ceil(sorted.length / pageSize) - 1))
+  const visible = sorted.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+    setPage(0)
+  }
   const importCampuses = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'campuses', (record) => {
     const location = optionalText(record, 'location')
     return {
@@ -242,8 +252,8 @@ function CampusPage({ campuses, units, programmes, loading, onChanged }: {
       <div className="table-card-head">
         <div><h4>Campuses</h4><p>{visible.length} matching · {campuses.length} total</p></div>
       </div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><th>Campus</th><th>Location</th><th>Status</th><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${campus.name}`} /></td><td><span className="copyable-id"><span>{campus.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${campus.code}`} aria-label={`Copy ${campus.code}`} onClick={() => void copyToClipboard(campus.code, campus.code)}><Copy size={12} /></button></span></td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCampusId(campus.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate' : 'Activate', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
-      <TablePagination page={activePage} pageSize={pageSize} total={filtered.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Campuses pages" />
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Campus" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${campus.name}`} /></td><td><span className="copyable-id"><span>{campus.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${campus.code}`} aria-label={`Copy ${campus.code}`} onClick={() => void copyToClipboard(campus.code, campus.code)}><Copy size={12} /></button></span></td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCampusId(campus.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate' : 'Activate', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
+      <TablePagination page={activePage} pageSize={pageSize} total={sorted.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Campuses pages" />
       </Card>}
   </>
 }
@@ -266,6 +276,8 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
   const [listStatus, setListStatus] = useState('ALL')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -308,8 +320,15 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
   const filteredCurricula = curricula.filter((curriculum) =>
     (!listQuery.trim() || `${curriculum.code} ${curriculum.name} ${curriculum.programmeCode} ${curriculum.programmeName} ${curriculum.academicYear}`.toLowerCase().includes(listQuery.trim().toLowerCase())) &&
     (listStatus === 'ALL' || curriculum.status === listStatus))
-  const activePage = Math.min(page, Math.max(0, Math.ceil(filteredCurricula.length / pageSize) - 1))
-  const visibleCurricula = filteredCurricula.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sortedCurricula = sortTableRows(filteredCurricula, (curriculum) =>
+    curriculum[sortKey as 'code' | 'name' | 'programmeCode' | 'programmeName' | 'academicYear' | 'status'], sortDirection)
+  const activePage = Math.min(page, Math.max(0, Math.ceil(sortedCurricula.length / pageSize) - 1))
+  const visibleCurricula = sortedCurricula.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+    setPage(0)
+  }
   const importCurricula = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'curricula', (record) => {
     if (!Array.isArray(record.items) || record.items.length === 0) throw new Error('At least one curriculum course item is required.')
     const items = record.items.map((item, index) => {
@@ -390,8 +409,8 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       <div className="table-card-head">
         <div><h4>Curricula</h4><p>{filteredCurricula.length} matching · {curricula.length} total</p></div>
       </div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Curriculum</th><th>Programme code</th><th>Programme</th><th>Academic year</th><th>Courses</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td><span className="copyable-id"><span>{curriculum.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${curriculum.code}`} aria-label={`Copy ${curriculum.code}`} onClick={() => void copyToClipboard(curriculum.code, curriculum.code)}><Copy size={12} /></button></span></td><td>{curriculum.name}</td><td>{curriculum.programmeCode}</td><td>{curriculum.programmeName}</td><td>{curriculum.academicYear}</td><td>{curriculum.items?.length ?? 0}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td><TableRowActions actions={[{ label: 'View curriculum', icon: Eye, onClick: () => setViewCurriculumId(curriculum.id) }, ...(curriculum.status === 'DRAFT' ? [{ label: 'Publish curriculum', icon: Check, tone: 'success' as const, disabled: busy, confirmMessage: `Publish ${curriculum.name}? Once published, it is locked for registrations.`, onClick: () => void publish(curriculum.id) }] : [])]} /></td></tr>)}</tbody></table></div>
-      <TablePagination page={activePage} pageSize={pageSize} total={filteredCurricula.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Curricula pages" />
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Curriculum" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme code" sortKey="programmeCode" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme" sortKey="programmeName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Courses</th><th>Credits</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td><span className="copyable-id"><span>{curriculum.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${curriculum.code}`} aria-label={`Copy ${curriculum.code}`} onClick={() => void copyToClipboard(curriculum.code, curriculum.code)}><Copy size={12} /></button></span></td><td>{curriculum.name}</td><td>{curriculum.programmeCode}</td><td>{curriculum.programmeName}</td><td>{curriculum.academicYear}</td><td>{curriculum.items?.length ?? 0}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td><TableRowActions actions={[{ label: 'View curriculum', icon: Eye, onClick: () => setViewCurriculumId(curriculum.id) }, ...(curriculum.status === 'DRAFT' ? [{ label: 'Publish curriculum', icon: Check, tone: 'success' as const, disabled: busy, confirmMessage: `Publish ${curriculum.name}? Once published, it is locked for registrations.`, onClick: () => void publish(curriculum.id) }] : [])]} /></td></tr>)}</tbody></table></div>
+      <TablePagination page={activePage} pageSize={pageSize} total={sortedCurricula.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Curricula pages" />
     </Card>}
   </>
 }
@@ -403,6 +422,8 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [createOpen, setCreateOpen] = useState(false)
   const [editingScale, setEditingScale] = useState<ApiGradingScale | null>(null)
   const [viewScaleId, setViewScaleId] = useState<string | null>(null)
@@ -468,8 +489,16 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
   const filtered = scales.filter((scale) =>
     (!query.trim() || `${scale.code} ${scale.name} ${scale.awardLevel} ${scale.scaleType}`.toLowerCase().includes(query.trim().toLowerCase())) &&
     (status === 'ALL' || (status === 'ACTIVE' ? scale.active : !scale.active)))
-  const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
-  const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sorted = sortTableRows(filtered, (scale) => sortKey === 'active'
+    ? scale.active ? 'Active' : 'Inactive'
+    : scale[sortKey as 'code' | 'name' | 'awardLevel' | 'scaleType' | 'effectiveFrom'], sortDirection)
+  const activePage = Math.min(page, Math.max(0, Math.ceil(sorted.length / pageSize) - 1))
+  const visible = sorted.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setSortDirection('ascending') }
+    setPage(0)
+  }
   const importGradingScales = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'grading scales', (record) => {
     if (!Array.isArray(record.bands) || record.bands.length === 0) throw new Error('At least one grade band is required.')
     const bands = record.bands.map((band, index) => {
@@ -555,7 +584,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       <div className="table-card-head">
         <div><h4>Grading scales</h4><p>{filtered.length} matching · {scales.length} total</p></div>
       </div>
-      <div className="table-responsive" role="region" aria-label="Grading scales directory" tabIndex={0}><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td><strong>{scale.name}</strong></td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
+      <div className="table-responsive" role="region" aria-label="Grading scales directory" tabIndex={0}><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Scale" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Award level" sortKey="awardLevel" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="scaleType" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Range</th><th>Bands</th><SortableTableHeader label="Effective" sortKey="effectiveFrom" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td><strong>{scale.name}</strong></td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
       { label: 'View grading scale', icon: Eye, onClick: () => setViewScaleId(scale.id) },
       { label: 'Edit grading scale', icon: Pencil, tone: 'info', onClick: () => {
         const s = scale

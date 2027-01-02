@@ -21,7 +21,7 @@ import {
   type ApiWelfareStudentCase,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type WelfareSection = 'overview'|'cases'|'appointments'|'referrals'|'follow-up'
@@ -258,11 +258,25 @@ function WelfareCasesTable({ cases, canManage, canAssigned, onEdit, onStatus, on
   onAppointment: (row: ApiWelfareCase) => void; onReferral: (row: ApiWelfareCase) => void
   onFollowUp: (row: ApiWelfareCase) => void
 }) {
+  const [sortKey, setSortKey] = useState<'studentName' | 'title' | 'priority' | 'assignedStaffName' | 'status' | 'updatedAt'>('studentName')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedCases = sortTableRows(cases, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Confidential support cases</h4>
     <p>Access is limited to welfare managers and support workers assigned to each case.</p></div></div>
     {cases.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Student / reference</th><th>Case summary</th><th>Priority</th><th>Assigned support</th><th>Status</th><th>Last updated</th><th>Actions</th>
-    </tr></thead><tbody>{cases.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Student / reference" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Case summary" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Priority" sortKey="priority" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Assigned support" sortKey="assignedStaffName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Last updated" sortKey="updatedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedCases.map((row) => <tr key={row.id}>
       <td><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.reference}</small></td>
       <td className="welfare-case-summary"><strong>{row.title}</strong><small>{display(row.category)} · {row.studentDescription}</small></td>
       <td><StatusBadge status={row.priority} /></td><td>{row.assignedStaffName ?? 'Unassigned'}</td>
@@ -284,11 +298,25 @@ function AppointmentsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareAppointment[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareAppointment) => void
 }) {
+  const [sortKey, setSortKey] = useState<'studentName' | 'appointmentType' | 'startsAt' | 'endsAt' | 'staffName' | 'status'>('startsAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Support appointments</h4><p>Requests, scheduled consultations, and completion records.</p></div>
     {canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> Schedule</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Student / case</th><th>Appointment</th><th>Start</th><th>End</th><th>Assigned staff</th><th>Status</th><th>Student note</th><th />
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Student / case" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Appointment" sortKey="appointmentType" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Start" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="End" sortKey="endsAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Assigned staff" sortKey="staffName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Student note</th><th />
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.caseReference}</small></td>
       <td>{display(row.appointmentType)}</td><td>{new Date(row.startsAt).toLocaleString()}</td><td>{new Date(row.endsAt).toLocaleString()}</td>
       <td>{row.staffName ?? 'Awaiting assignment'}</td><td><StatusBadge status={row.status} /></td>
@@ -303,11 +331,25 @@ function ReferralsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareReferral[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareReferral) => void
 }) {
+  const [sortKey, setSortKey] = useState<'studentName' | 'serviceName' | 'reason' | 'status' | 'createdAt'>('createdAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection(nextKey === 'createdAt' ? 'descending' : 'ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Support referrals</h4>
     <p>Referral status and internal outcome notes.</p></div>{canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> New referral</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Student / case</th><th>Service</th><th>Referral reason</th><th>Status</th><th>Outcome note</th><th>Created</th><th />
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Student / case" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Service" sortKey="serviceName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Referral reason" sortKey="reason" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Outcome note</th>
+      <SortableTableHeader label="Created" sortKey="createdAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th />
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.caseReference}</small></td>
       <td>{row.serviceName}</td><td className="welfare-case-summary">{row.reason}</td><td><StatusBadge status={row.status} /></td>
       <td className="welfare-case-summary">{row.resolutionNote || '—'}</td><td>{new Date(row.createdAt).toLocaleDateString()}</td>
@@ -321,12 +363,25 @@ function FollowUpsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareFollowUp[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareFollowUp) => void
 }) {
+  const [sortKey, setSortKey] = useState<'studentName' | 'title' | 'dueOn' | 'assignedStaffName' | 'status'>('dueOn')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Follow-up tasks</h4>
     <p>Work assigned to welfare staff and linked to a confidential support case.</p></div>
     {canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> New follow-up</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Student / case</th><th>Task</th><th>Due</th><th>Assigned staff</th><th>Status</th><th>Completion note</th><th />
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Student / case" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Task" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Assigned staff" sortKey="assignedStaffName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Completion note</th><th />
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.caseReference}</small></td>
       <td className="welfare-case-summary"><strong>{row.title}</strong><small>{row.description}</small></td>
       <td>{row.dueOn ?? '—'}</td><td>{row.assignedStaffName}</td><td><StatusBadge status={row.status} /></td>

@@ -29,7 +29,6 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
           and event.action in :actions
           and (:fromInstant is null or event.occurredAt >= :fromInstant)
           and (:toInstant is null or event.occurredAt < :toInstant)
-        order by event.occurredAt desc
         """)
     Page<AuditEvent> searchSecurityEvents(
         @Param("institutionId") UUID institutionId,
@@ -37,6 +36,31 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
         @Param("fromInstant") Instant fromInstant,
         @Param("toInstant") Instant toInstant,
         Pageable pageable);
+
+    @Query("""
+        select event from AuditEvent event
+        left join UserAccount actor on actor.id = event.actorUserId
+          and actor.institutionId = :institutionId
+        where event.institutionId = :institutionId
+          and event.action in :actions
+          and (:fromInstant is null or event.occurredAt >= :fromInstant)
+          and (:toInstant is null or event.occurredAt < :toInstant)
+          and (
+            lower(concat(coalesce(actor.firstName, ''), concat(' ', coalesce(actor.lastName, ''))))
+              like lower(concat('%', :accountQuery, '%'))
+            or lower(coalesce(actor.email, '')) like lower(concat('%', :accountQuery, '%'))
+            or lower(coalesce(event.resourceId, '')) like lower(concat('%', :accountQuery, '%'))
+            or lower(coalesce(event.details, '')) like lower(concat('%', :accountQuery, '%'))
+          )
+        """)
+    Page<AuditEvent> searchSecurityEventsByAccountQuery(
+        @Param("institutionId") UUID institutionId,
+        @Param("actions") java.util.Collection<String> actions,
+        @Param("fromInstant") Instant fromInstant,
+        @Param("toInstant") Instant toInstant,
+        @Param("accountQuery") String accountQuery,
+        Pageable pageable);
+
     List<AuditEvent> findAllByInstitutionIdAndResourceAndResourceIdOrderByOccurredAtDesc(
         UUID institutionId, String resource, String resourceId);
     long countByInstitutionIdAndActionAndResourceAndOccurredAtGreaterThanEqualAndOccurredAtLessThan(

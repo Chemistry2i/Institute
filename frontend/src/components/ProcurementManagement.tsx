@@ -28,7 +28,7 @@ import {
   type ApiProcurementSupplier,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, sortTableRows, TableEmptyRow, TableRowActions, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { SupplierInvoiceWorkspace } from './SupplierInvoiceWorkspace'
 import { PhoneNumberInput } from './PhoneNumberInput'
@@ -103,6 +103,16 @@ function selectField(form: FormData, key: string) {
 
 function optional(value: string) {
   return value.trim() || null
+}
+
+function useSortedRows<T>(rows: T[], initialKey: string, valueFor: (row: T, key: string) => string | number | null | undefined) {
+  const [sortKey, setSortKey] = useState(initialKey)
+  const [direction, setDirection] = useState<TableSortDirection>('ascending')
+  const sortBy = (key: string) => {
+    if (key === sortKey) setDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(key); setDirection('ascending') }
+  }
+  return { sortKey, direction, sortBy, sorted: sortTableRows(rows, (row) => valueFor(row, sortKey), direction) }
 }
 
 export function ProcurementManagement() {
@@ -266,6 +276,27 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const overdueOrders = orders.filter((row) =>
     ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status) && row.expectedOn !== null && row.expectedOn < today)
+  const actionQueue = [
+    ...requisitions.filter((row) => row.status === 'SUBMITTED' || row.status === 'APPROVED').map((row) => ({
+      id: `requisition-${row.id}`, workItem: row.purpose, reference: row.requisitionNumber,
+      owner: departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department',
+      status: row.status, target: '/procurement/requisitions', action: 'Open',
+    })),
+    ...suppliers.filter((row) => row.status === 'PENDING_REVIEW').map((row) => ({
+      id: `supplier-${row.id}`, workItem: row.name, reference: 'Supplier review',
+      owner: row.contactName, status: row.status, target: '/procurement/suppliers', action: 'Review',
+    })),
+  ]
+  const actionSorting = useSortedRows(actionQueue, 'workItem', (row, key) =>
+    (row as unknown as Record<string, string | number | null | undefined>)[key])
+  const lowStockSorting = useSortedRows(inventory.filter((row) => row.lowStock), 'name', (row, key) => ({
+    name: row.name, campus: campuses.find((campus) => campus.id === row.campusId)?.name,
+    quantity: row.quantityOnHand, reorderLevel: row.reorderLevel,
+  } as Record<string, string | number | null | undefined>)[key])
+  const overdueSorting = useSortedRows(overdueOrders, 'expectedOn', (row, key) => ({
+    orderNumber: row.orderNumber, expectedOn: row.expectedOn,
+    supplier: suppliers.find((supplier) => supplier.id === row.supplierId)?.name, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key], 'ascending')
   const commitmentTotals = new Map<string, number>()
   orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).forEach((order) => {
     const remaining = order.lines.reduce((total, line) =>
@@ -293,20 +324,17 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
     </div>
     <div className="procurement-overview-grid">
       <SectionCard title="Action queue">
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Work item</th><th>Reference</th><th>Owner / department</th><th>Status</th><th>Action</th></tr></thead><tbody>
-          {requisitions.filter((row) => row.status === 'SUBMITTED' || row.status === 'APPROVED').slice(0, 6).map((row) =>
-            <tr key={row.id}><td>{row.purpose}</td><td className="reference-code"><span className="copyable-id"><span>{row.requisitionNumber}</span><button type="button" className="copyable-id-btn" title={`Copy ${row.requisitionNumber}`} aria-label={`Copy ${row.requisitionNumber}`} onClick={() => void copyToClipboard(row.requisitionNumber, row.requisitionNumber)}><Copy size={12} /></button></span></td><td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td><StatusBadge status={row.status} /></td>
-              <td><Button type="button" variant="ghost" size="sm" onClick={() => onNavigate('/procurement/requisitions')}>Open</Button></td></tr>)}
-          {suppliers.filter((row) => row.status === 'PENDING_REVIEW').slice(0, 3).map((row) =>
-            <tr key={row.id}><td>{row.name}</td><td className="reference-code">Supplier review</td><td>{row.contactName}</td><td><StatusBadge status={row.status} /></td>
-              <td><Button type="button" variant="ghost" size="sm" onClick={() => onNavigate('/procurement/suppliers')}>Review</Button></td></tr>)}
+        <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Work item" sortKey="workItem" activeSortKey={actionSorting.sortKey} direction={actionSorting.direction} onSort={actionSorting.sortBy} /><SortableTableHeader label="Reference" sortKey="reference" activeSortKey={actionSorting.sortKey} direction={actionSorting.direction} onSort={actionSorting.sortBy} /><SortableTableHeader label="Owner / department" sortKey="owner" activeSortKey={actionSorting.sortKey} direction={actionSorting.direction} onSort={actionSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={actionSorting.sortKey} direction={actionSorting.direction} onSort={actionSorting.sortBy} /><th>Action</th></tr></thead><tbody>
+          {actionSorting.sorted.slice(0, 9).map((row) =>
+            <tr key={row.id}><td>{row.workItem}</td><td className="reference-code">{row.reference}</td><td>{row.owner}</td><td><StatusBadge status={row.status} /></td>
+              <td><Button type="button" variant="ghost" size="sm" onClick={() => onNavigate(row.target)}>{row.action}</Button></td></tr>)}
           {!requisitions.some((row) => ['SUBMITTED', 'APPROVED'].includes(row.status)) && !suppliers.some((row) => row.status === 'PENDING_REVIEW')
             && <TableEmptyRow colSpan={5} message="No procurement actions are currently waiting." />}
         </tbody></table></div>
       </SectionCard>
       <SectionCard title="Stock needing attention">
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Item</th><th>Campus</th><th>On hand</th><th>Reorder at</th><th>Status</th></tr></thead><tbody>
-          {inventory.filter((row) => row.lowStock).slice(0, 8).map((row) =>
+        <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Item" sortKey="name" activeSortKey={lowStockSorting.sortKey} direction={lowStockSorting.direction} onSort={lowStockSorting.sortBy} /><SortableTableHeader label="Campus" sortKey="campus" activeSortKey={lowStockSorting.sortKey} direction={lowStockSorting.direction} onSort={lowStockSorting.sortBy} /><SortableTableHeader label="On hand" sortKey="quantity" activeSortKey={lowStockSorting.sortKey} direction={lowStockSorting.direction} onSort={lowStockSorting.sortBy} /><SortableTableHeader label="Reorder at" sortKey="reorderLevel" activeSortKey={lowStockSorting.sortKey} direction={lowStockSorting.direction} onSort={lowStockSorting.sortBy} /><th>Status</th></tr></thead><tbody>
+          {lowStockSorting.sorted.slice(0, 8).map((row) =>
             <tr key={row.id}><td><strong>{row.name}</strong><small>{row.itemCode} · {row.category}</small></td>
               <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.quantityOnHand} {row.unitOfMeasure}</td>
               <td>{row.reorderLevel} {row.unitOfMeasure}</td><td><Badge tone="warning">Reorder</Badge></td></tr>)}
@@ -314,8 +342,8 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
         </tbody></table></div>
       </SectionCard>
       <SectionCard title="Overdue deliveries">
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Purchase order</th><th>Expected</th><th>Supplier</th><th>Days overdue</th><th>Status</th></tr></thead><tbody>
-          {overdueOrders.slice(0, 6).map((row) => {
+        <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Purchase order" sortKey="orderNumber" activeSortKey={overdueSorting.sortKey} direction={overdueSorting.direction} onSort={overdueSorting.sortBy} /><SortableTableHeader label="Expected" sortKey="expectedOn" activeSortKey={overdueSorting.sortKey} direction={overdueSorting.direction} onSort={overdueSorting.sortBy} /><SortableTableHeader label="Supplier" sortKey="supplier" activeSortKey={overdueSorting.sortKey} direction={overdueSorting.direction} onSort={overdueSorting.sortBy} /><th>Days overdue</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={overdueSorting.sortKey} direction={overdueSorting.direction} onSort={overdueSorting.sortBy} /></tr></thead><tbody>
+          {overdueSorting.sorted.slice(0, 6).map((row) => {
             const expectedDate = new Date(`${row.expectedOn}T00:00:00Z`)
             const todayDate = new Date(`${today}T00:00:00Z`)
             const daysOverdue = Math.max(1, Math.floor((todayDate.getTime() - expectedDate.getTime()) / 86400000))
@@ -341,9 +369,12 @@ function SuppliersTable({ rows, canManage, onEdit, onStatus }: {
   onEdit: (row: ApiProcurementSupplier) => void
   onStatus: (row: ApiProcurementSupplier, status: ApiProcurementSupplier['status']) => void
 }) {
+  const sorting = useSortedRows(rows, 'name', (row, key) => ({
+    name: row.name, contact: row.contactName, expiry: row.complianceExpiresOn, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
   return <SectionCard title="Supplier directory">
-    <div className="table-responsive"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Compliance expiry</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead><tbody>
-      {rows.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.registrationNumber || 'No registration number'}{row.taxNumber ? ` · Tax ${row.taxNumber}` : ''}</small></td>
+    <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Supplier" sortKey="name" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Contact" sortKey="contact" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Compliance expiry" sortKey="expiry" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} />{canManage && <th>Actions</th>}</tr></thead><tbody>
+      {sorting.sorted.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.registrationNumber || 'No registration number'}{row.taxNumber ? ` · Tax ${row.taxNumber}` : ''}</small></td>
         <td>{row.contactName}<small>{row.email} · {row.phone}</small></td>
         <td>{row.complianceExpiresOn || 'Not recorded'}</td><td><StatusBadge status={row.status} /></td>
         {canManage && <td><TableRowActions actions={[
@@ -366,12 +397,20 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
   onReceive: (row: ApiProcurementPurchaseOrder) => void
 }) {
   const orderByRequisition = new Map(orders.map((order) => [order.requisitionId, order]))
+  const requisitionSorting = useSortedRows(rows, 'requisitionNumber', (row, key) => ({
+    requisitionNumber: row.requisitionNumber, department: departments.find((unit) => unit.id === row.departmentId)?.name,
+    neededBy: row.neededBy, items: row.lines.length, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
+  const orderSorting = useSortedRows(orders, 'orderNumber', (row, key) => ({
+    orderNumber: row.orderNumber, supplier: suppliers.find((supplier) => supplier.id === row.supplierId)?.name,
+    currency: row.currency, expectedOn: row.expectedOn, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
   const hasActiveSupplier = suppliers.some((row) => row.status === 'ACTIVE'
     && (!row.complianceExpiresOn || row.complianceExpiresOn >= dateToday()))
   return <div className="procurement-requisition-workspace module-workspace">
     <SectionCard title="Requisition register">
-      <div className="table-responsive"><table className="data-table"><thead><tr><th>Requisition</th><th>Department</th><th>Need by</th><th>Items</th><th>Status</th><th>Decision</th><th>Actions</th></tr></thead><tbody>
-        {rows.map((row) => {
+      <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Requisition" sortKey="requisitionNumber" activeSortKey={requisitionSorting.sortKey} direction={requisitionSorting.direction} onSort={requisitionSorting.sortBy} /><SortableTableHeader label="Department" sortKey="department" activeSortKey={requisitionSorting.sortKey} direction={requisitionSorting.direction} onSort={requisitionSorting.sortBy} /><SortableTableHeader label="Need by" sortKey="neededBy" activeSortKey={requisitionSorting.sortKey} direction={requisitionSorting.direction} onSort={requisitionSorting.sortBy} /><SortableTableHeader label="Items" sortKey="items" activeSortKey={requisitionSorting.sortKey} direction={requisitionSorting.direction} onSort={requisitionSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={requisitionSorting.sortKey} direction={requisitionSorting.direction} onSort={requisitionSorting.sortBy} /><th>Decision</th><th>Actions</th></tr></thead><tbody>
+        {requisitionSorting.sorted.map((row) => {
           const order = orderByRequisition.get(row.id)
           return <tr key={row.id}><td><strong className="reference-code">{row.requisitionNumber}</strong><small>{row.purpose}</small></td>
             <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td>{row.neededBy}</td><td>{row.lines.length} · {row.lines.map((line) => `${line.itemDescription} (${line.quantity} ${line.unitOfMeasure})`).join('; ')}</td>
@@ -391,8 +430,8 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
       </tbody></table></div>
     </SectionCard>
     <SectionCard title="Purchase orders and receiving">
-      <div className="table-responsive"><table className="data-table"><thead><tr><th>Order</th><th>Supplier</th><th>Currency</th><th>Expected</th><th>Lines received</th><th>Status</th>{canReceive && <th />}</tr></thead><tbody>
-        {orders.map((row) => <tr key={row.id}>        <td><strong className="reference-code">{row.orderNumber}</strong><small>From {rows.find((request) => request.id === row.requisitionId)?.requisitionNumber ?? 'Requisition'}</small></td>
+      <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Order" sortKey="orderNumber" activeSortKey={orderSorting.sortKey} direction={orderSorting.direction} onSort={orderSorting.sortBy} /><SortableTableHeader label="Supplier" sortKey="supplier" activeSortKey={orderSorting.sortKey} direction={orderSorting.direction} onSort={orderSorting.sortBy} /><SortableTableHeader label="Currency" sortKey="currency" activeSortKey={orderSorting.sortKey} direction={orderSorting.direction} onSort={orderSorting.sortBy} /><SortableTableHeader label="Expected" sortKey="expectedOn" activeSortKey={orderSorting.sortKey} direction={orderSorting.direction} onSort={orderSorting.sortBy} /><th>Lines received</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={orderSorting.sortKey} direction={orderSorting.direction} onSort={orderSorting.sortBy} />{canReceive && <th />}</tr></thead><tbody>
+        {orderSorting.sorted.map((row) => <tr key={row.id}>        <td><strong className="reference-code">{row.orderNumber}</strong><small>From {rows.find((request) => request.id === row.requisitionId)?.requisitionNumber ?? 'Requisition'}</small></td>
           <td>{suppliers.find((supplier) => supplier.id === row.supplierId)?.name ?? 'Supplier record'}</td><td>{row.currency}</td><td>{row.expectedOn ?? 'Not scheduled'}</td>
           <td>{row.lines.filter((line) => line.receivedQuantity >= line.quantity).length} / {row.lines.length}</td><td><StatusBadge status={row.status} /></td>
           {canReceive && <td>{['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)
@@ -410,9 +449,13 @@ function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onSta
   onMovement: (row: ApiProcurementInventoryItem) => void
   onHistory: (row: ApiProcurementInventoryItem) => void
 }) {
+  const sorting = useSortedRows(rows, 'name', (row, key) => ({
+    name: row.name, category: row.category, campus: campuses.find((campus) => campus.id === row.campusId)?.name,
+    quantity: row.quantityOnHand, reorderLevel: row.reorderLevel, status: row.active ? 'Active' : 'Inactive',
+  } as Record<string, string | number | null | undefined>)[key])
   return <SectionCard title="Inventory catalogue and stock levels">
-    <div className="table-responsive"><table className="data-table"><thead><tr><th>Stock item</th><th>Category</th><th>Campus</th><th>On hand</th><th>Reorder level</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {rows.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.itemCode}</small></td>
+    <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Stock item" sortKey="name" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Category" sortKey="category" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Campus" sortKey="campus" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="On hand" sortKey="quantity" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Reorder level" sortKey="reorderLevel" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sorting.sortKey} direction={sorting.direction} onSort={sorting.sortBy} /><th>Actions</th></tr></thead><tbody>
+      {sorting.sorted.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.itemCode}</small></td>
         <td>{row.category}</td><td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.quantityOnHand} {row.unitOfMeasure}</td>
         <td>{row.reorderLevel} {row.unitOfMeasure}</td><td>{row.lowStock ? <Badge tone="warning">Reorder</Badge> : <StatusBadge status={row.active ? 'ACTIVE' : 'INACTIVE'} />}</td>
         <td><TableRowActions actions={[
@@ -436,10 +479,20 @@ function AssetsTable({ rows, campuses, departments, staff, assignments, canManag
 }) {
   const assetById = new Map(rows.map((row) => [row.id, row]))
   const custodianName = (id: string | null) => staff.find((person) => person.accountId === id)?.name ?? (id ? `Custodian ${id.slice(0, 8)}` : 'Unassigned')
+  const assetSorting = useSortedRows(rows, 'assetTag', (row, key) => ({
+    assetTag: row.assetTag, name: row.name, department: departments.find((unit) => unit.id === row.departmentId)?.name,
+    campus: campuses.find((campus) => campus.id === row.campusId)?.name, acquiredOn: row.acquiredOn,
+    value: row.acquisitionCost, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
+  const assignmentSorting = useSortedRows(assignments, 'asset', (row, key) => ({
+    asset: assetById.get(row.assetId)?.assetTag ?? row.assetId, custodian: custodianName(row.custodianId),
+    department: row.departmentId ? departments.find((unit) => unit.id === row.departmentId)?.name : '',
+    assigned: row.assignedAt, returned: row.returnedAt, status: row.status,
+  } as Record<string, string | number | null | undefined>)[key])
   return <div className="module-workspace">
   <SectionCard title="Institutional asset register">
-    <div className="table-responsive"><table className="data-table"><thead><tr><th>Asset</th><th>Department / assignee</th><th>Campus</th><th>Acquired</th><th>Value</th><th>Lifecycle</th>{canManage && <th>Actions</th>}</tr></thead><tbody>
-      {rows.map((row) => <tr key={row.id}><td><strong className="reference-code">{row.assetTag}</strong><small>{row.name} · {row.category}{row.serialNumber ? ` · ${row.serialNumber}` : ''}</small></td>
+    <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Asset" sortKey="assetTag" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} /><SortableTableHeader label="Department / assignee" sortKey="department" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} /><SortableTableHeader label="Campus" sortKey="campus" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} /><SortableTableHeader label="Acquired" sortKey="acquiredOn" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} /><SortableTableHeader label="Value" sortKey="value" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} /><SortableTableHeader label="Lifecycle" sortKey="status" activeSortKey={assetSorting.sortKey} direction={assetSorting.direction} onSort={assetSorting.sortBy} />{canManage && <th>Actions</th>}</tr></thead><tbody>
+      {assetSorting.sorted.map((row) => <tr key={row.id}><td><strong className="reference-code">{row.assetTag}</strong><small>{row.name} · {row.category}{row.serialNumber ? ` · ${row.serialNumber}` : ''}</small></td>
         <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}<small>{staff.find((person) => person.accountId === row.assignedTo)?.name ?? 'Unassigned'}</small></td>
         <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.acquiredOn}</td>
         <td>{row.currency} {row.acquisitionCost.toLocaleString()}</td><td><StatusBadge status={row.status} /></td>
@@ -456,8 +509,8 @@ function AssetsTable({ rows, campuses, departments, staff, assignments, canManag
     </tbody></table></div>
   </SectionCard>
   <SectionCard title="Custody assignments">
-    <div className="table-responsive"><table className="data-table"><thead><tr><th>Asset</th><th>Custodian</th><th>Department</th><th>Assigned</th><th>Returned</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead><tbody>
-      {assignments.map((row) => <tr key={row.id}><td><strong className="reference-code">{assetById.get(row.assetId)?.assetTag ?? row.assetId.slice(0, 8)}</strong><small>{assetById.get(row.assetId)?.name ?? 'Asset'}</small></td>
+    <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Asset" sortKey="asset" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Custodian" sortKey="custodian" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Department" sortKey="department" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Assigned" sortKey="assigned" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Returned" sortKey="returned" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} />{canManage && <th>Actions</th>}</tr></thead><tbody>
+      {assignmentSorting.sorted.map((row) => <tr key={row.id}><td><strong className="reference-code">{assetById.get(row.assetId)?.assetTag ?? row.assetId.slice(0, 8)}</strong><small>{assetById.get(row.assetId)?.name ?? 'Asset'}</small></td>
         <td>{custodianName(row.custodianId)}</td>
         <td>{row.departmentId ? departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department' : '—'}</td>
         <td>{row.assignedAt ? new Date(row.assignedAt).toLocaleDateString() : '—'}</td>
@@ -888,6 +941,42 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
   }, [reloadKey])
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const planSorting = useSortedRows(plans, 'title', (row, key) => ({
+    title: row.title, fiscalYear: row.fiscalYear, budget: row.plannedBudget, status: row.status,
+  }[key as 'title' | 'fiscalYear' | 'budget' | 'status']))
+  const transactionRows = [
+    ...quotations.map((quotation) => ({
+      id: `q-${quotation.id}`, type: 'QUOTATION', supplierReference: quotation.supplierName,
+      detail: `Valid ${quotation.validityDays} days`, amount: quotation.quotedAmount,
+      currency: quotation.currency, status: quotation.status,
+      action: canApprove && quotation.status === 'SUBMITTED' && <div className="student-row-actions">
+        <Button type="button" size="sm" onClick={() => void admissionsApi.decideProcurementQuotation(quotation.id, true).then(() => { toast.success('Quotation accepted.'); refresh() })}>Accept</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProcurementQuotation(quotation.id, false).then(() => { toast.success('Quotation rejected.'); refresh() })}>Reject</Button>
+      </div>,
+    })),
+    ...payments.map((payment) => ({
+      id: `sp-${payment.id}`, type: 'SUPPLIER PAYMENT', supplierReference: `PO ${payment.purchaseOrderId.slice(0, 8)}`,
+      detail: payment.paymentReference ?? 'Awaiting payment', amount: payment.amount,
+      currency: payment.currency, status: payment.status,
+      action: canManage && payment.status !== 'PAID' && <Button type="button" size="sm" onClick={() => {
+        void promptInput({
+          title: 'Record supplier payment',
+          label: 'Bank or payment reference',
+          placeholder: 'e.g. EFT-2026-00419',
+          confirmText: 'Record payment',
+          tone: 'primary',
+        }).then((ref) => {
+          if (!ref?.trim()) return
+          void admissionsApi.paySupplierPayment(payment.id, ref.trim())
+            .then(() => { toast.success('Supplier payment recorded.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payment.'))
+        })
+      }}>Record payment</Button>,
+    })),
+  ]
+  const transactionSorting = useSortedRows(transactionRows, 'supplierReference', (row, key) => ({
+    type: row.type, supplierReference: row.supplierReference, amount: row.amount, status: row.status,
+  }[key as 'type' | 'supplierReference' | 'amount' | 'status']))
 
   return <>
     <Card className="module-table-card" style={{ marginTop: 16 }}>
@@ -896,8 +985,14 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
         {canManage && <Button type="button" size="sm" onClick={() => setPlanModalOpen(true)}><Plus size={14} /> Create plan</Button>}
       </div>
       <div className="table-responsive"><table className="data-table">
-        <thead><tr><th>Title</th><th>Fiscal year</th><th>Budget</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody>{plans.length ? plans.map((p) => <tr key={p.id}>
+        <thead><tr>
+          <SortableTableHeader label="Title" sortKey="title" activeSortKey={planSorting.sortKey} direction={planSorting.direction} onSort={planSorting.sortBy} />
+          <SortableTableHeader label="Fiscal year" sortKey="fiscalYear" activeSortKey={planSorting.sortKey} direction={planSorting.direction} onSort={planSorting.sortBy} />
+          <SortableTableHeader label="Budget" sortKey="budget" activeSortKey={planSorting.sortKey} direction={planSorting.direction} onSort={planSorting.sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={planSorting.sortKey} direction={planSorting.direction} onSort={planSorting.sortBy} />
+          <th>Action</th>
+        </tr></thead>
+        <tbody>{plans.length ? planSorting.sorted.map((p) => <tr key={p.id}>
           <td><strong>{p.title}</strong></td><td>{p.fiscalYear}</td>
           <td>{p.plannedBudget.toLocaleString()} {p.currency}</td>
           <td><Badge tone={p.status === 'APPROVED' ? 'success' : 'warning'}>{p.status}</Badge></td>
@@ -909,39 +1004,22 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head"><div><h4>Supplier quotations ({quotations.length}) &amp; payments ({payments.length})</h4><p>Evaluate vendor quotes and settle approved supplier payments.</p></div></div>
       <div className="table-responsive"><table className="data-table">
-        <thead><tr><th>Type</th><th>Supplier / Reference</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr>
+          <SortableTableHeader label="Type" sortKey="type" activeSortKey={transactionSorting.sortKey} direction={transactionSorting.direction} onSort={transactionSorting.sortBy} />
+          <SortableTableHeader label="Supplier / Reference" sortKey="supplierReference" activeSortKey={transactionSorting.sortKey} direction={transactionSorting.direction} onSort={transactionSorting.sortBy} />
+          <SortableTableHeader label="Amount" sortKey="amount" activeSortKey={transactionSorting.sortKey} direction={transactionSorting.direction} onSort={transactionSorting.sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={transactionSorting.sortKey} direction={transactionSorting.direction} onSort={transactionSorting.sortBy} />
+          <th>Action</th>
+        </tr></thead>
         <tbody>
-          {quotations.map((q) => <tr key={`q-${q.id}`}>
-            <td><Badge tone="info">QUOTATION</Badge></td>
-            <td><strong>{q.supplierName}</strong><small>Valid {q.validityDays} days</small></td>
-            <td>{q.quotedAmount.toLocaleString()} {q.currency}</td>
-            <td><Badge tone={q.status === 'ACCEPTED' ? 'success' : q.status === 'REJECTED' ? 'danger' : 'warning'}>{q.status}</Badge></td>
-            <td>{canApprove && q.status === 'SUBMITTED' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideProcurementQuotation(q.id, true).then(() => { toast.success('Quotation accepted.'); refresh() })}>Accept</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProcurementQuotation(q.id, false).then(() => { toast.success('Quotation rejected.'); refresh() })}>Reject</Button>
-            </div>}</td>
+          {transactionSorting.sorted.map((row) => <tr key={row.id}>
+            <td><Badge tone={row.type === 'QUOTATION' ? 'info' : 'purple'}>{row.type}</Badge></td>
+            <td><strong>{row.supplierReference}</strong><small>{row.detail}</small></td>
+            <td>{row.amount.toLocaleString()} {row.currency}</td>
+            <td><Badge tone={row.status === 'ACCEPTED' || row.status === 'PAID' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'}>{row.status}</Badge></td>
+            <td>{row.action}</td>
           </tr>)}
-          {payments.map((sp) => <tr key={`sp-${sp.id}`}>
-            <td><Badge tone="purple">SUPPLIER PAYMENT</Badge></td>
-            <td><strong>PO {sp.purchaseOrderId.slice(0, 8)}</strong><small>{sp.paymentReference ?? 'Awaiting payment'}</small></td>
-            <td>{sp.amount.toLocaleString()} {sp.currency}</td>
-            <td><Badge tone={sp.status === 'PAID' ? 'success' : 'warning'}>{sp.status}</Badge></td>
-            <td>{canManage && sp.status !== 'PAID' && <Button type="button" size="sm" onClick={() => {
-              void promptInput({
-                title: 'Record supplier payment',
-                label: 'Bank or payment reference',
-                placeholder: 'e.g. EFT-2026-00419',
-                confirmText: 'Record payment',
-                tone: 'primary',
-              }).then((ref) => {
-                if (!ref?.trim()) return
-                void admissionsApi.paySupplierPayment(sp.id, ref.trim())
-                  .then(() => { toast.success('Supplier payment recorded.'); refresh() })
-                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payment.'))
-              })
-            }}>Record payment</Button>}</td>
-          </tr>)}
-          {quotations.length === 0 && payments.length === 0 && <TableEmptyRow colSpan={5} message="No quotations or supplier payments recorded yet." />}
+          {transactionSorting.sorted.length === 0 && <TableEmptyRow colSpan={5} message="No quotations or supplier payments recorded yet." />}
         </tbody>
       </table></div>
     </Card>

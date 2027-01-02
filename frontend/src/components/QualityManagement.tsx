@@ -20,7 +20,7 @@ import {
   type ApiQualitySurveyType,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'|'accreditations'
@@ -268,13 +268,29 @@ function SurveyTable({ title, rows, canManage, canPublish, onEdit, onResults, on
   onEdit: (row: ApiQualitySurvey) => void; onResults: (row: ApiQualitySurvey) => void
   onChange: (row: ApiQualitySurvey, operation: 'open'|'close'|'publish') => void
 }) {
+  const [sortKey, setSortKey] = useState<'title' | 'target' | 'opensOn' | 'responseCount' | 'status'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => {
+    if (sortKey === 'target') return row.courseCode ? `${row.courseCode} ${row.courseTitle ?? ''}` : row.programmeName ?? 'Institution-wide'
+    return row[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div>
     <h4>{title}</h4>
     <p>Course feedback, institution-wide surveys, and graduate tracer studies. Individual respondents are not shown.</p>
   </div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Survey</th><th>Target</th><th>Window</th><th>Responses</th><th>Status</th><th>Actions</th>
-    </tr></thead><tbody>{rows.map((row) => {
+      <SortableTableHeader label="Survey" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Target" sortKey="target" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Window" sortKey="opensOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Responses" sortKey="responseCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedRows.map((row) => {
       const openNow = todayLocal() >= row.opensOn && todayLocal() <= row.closesOn
       return <tr key={row.id}>
         <td><strong>{row.title}</strong><small>{display(row.type)} · {row.questionCount} questions</small></td>
@@ -305,11 +321,25 @@ function ReviewTable({ rows, actions, canManage, canReview, onEdit, onEvidence, 
   onEvidence: (row: ApiQualityProgrammeReview) => void; onDecision: (row: ApiQualityProgrammeReview) => void
   onCloseReview: (row: ApiQualityProgrammeReview) => void; onSubmitReview: (row: ApiQualityProgrammeReview) => void
 }) {
+  const [sortKey, setSortKey] = useState<'programme' | 'leadStaffName' | 'dueOn' | 'evidenceCount' | 'status'>('programme')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => sortKey === 'programme'
+    ? `${row.programmeCode} ${row.title}` : row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Programme review cycles</h4>
     <p>Self-study, evidence, independent decisions, and linked improvement actions.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Programme / cycle</th><th>Lead</th><th>Due</th><th>Evidence / actions</th><th>Status</th><th>Actions</th>
-    </tr></thead><tbody>{rows.map((row) => {
+      <SortableTableHeader label="Programme / cycle" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Lead" sortKey="leadStaffName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Evidence / actions" sortKey="evidenceCount" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedRows.map((row) => {
       const openActions = actions.some((action) => action.reviewId === row.id && !['VERIFIED', 'CANCELLED'].includes(action.status))
       return <tr key={row.id}>
         <td><strong>{row.programmeCode} · {row.title}</strong><small>{row.programmeName} · {row.academicYear}</small></td>
@@ -336,11 +366,24 @@ function ActionTable({ rows, canManage, canReview, onEdit, onProgress, onVerify,
   onProgress: (row: ApiQualityImprovementAction, status: 'IN_PROGRESS'|'COMPLETED') => void
   onVerify: (row: ApiQualityImprovementAction) => void; onCancel: (row: ApiQualityImprovementAction) => void
 }) {
+  const [sortKey, setSortKey] = useState<'title' | 'ownerName' | 'priority' | 'dueOn' | 'status'>('title')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Improvement action register</h4>
     <p>Named owners, due dates, progress updates, and independent verification.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
-      <th>Action / review</th><th>Owner</th><th>Priority</th><th>Due</th><th>Status</th><th>Actions</th>
-    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <SortableTableHeader label="Action / review" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Owner" sortKey="ownerName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Priority" sortKey="priority" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+      <th>Actions</th>
+    </tr></thead><tbody>{sortedRows.map((row) => <tr key={row.id}>
       <td><strong>{row.title}</strong><small>{row.reviewTitle || 'Independent action'} · {row.description}</small>
         {row.progressNote && <small>Progress: {row.progressNote}</small>}</td>
       <td>{row.ownerName}<small>{row.ownerEmployeeNumber}</small></td>
@@ -742,6 +785,8 @@ function AccreditationsPanel({ programmes, canManage }: { programmes: ApiQuality
   const [rows, setRows] = useState<ApiProgrammeAccreditation[]>([])
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState<'programmeLabel' | 'accreditingBody' | 'referenceNumber' | 'status' | 'accreditedOn' | 'expiresOn' | 'nextReviewOn'>('programmeLabel')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -778,6 +823,12 @@ function AccreditationsPanel({ programmes, canManage }: { programmes: ApiQuality
     const days = Math.floor((new Date(row.expiresOn).getTime() - Date.now()) / 86_400_000)
     return days < 0 ? 'danger' : days <= 180 ? 'warning' : 'success'
   }
+  const sortedRows = sortTableRows(rows, (row) => row[sortKey], sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
 
   return <div>
     <Card className="live-table-card">
@@ -786,8 +837,16 @@ function AccreditationsPanel({ programmes, canManage }: { programmes: ApiQuality
         <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button></div>
       {error && <p role="alert">{error}</p>}
       {rows.length ? <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Programme</th><th>Accrediting body</th><th>Reference</th><th>Status</th><th>Accredited</th><th>Expires</th><th>Next review</th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.id}>
+        <thead><tr>
+          <SortableTableHeader label="Programme" sortKey="programmeLabel" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Accrediting body" sortKey="accreditingBody" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Reference" sortKey="referenceNumber" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Accredited" sortKey="accreditedOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Expires" sortKey="expiresOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Next review" sortKey="nextReviewOn" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+        </tr></thead>
+        <tbody>{sortedRows.map((row) => <tr key={row.id}>
           <td><strong>{row.programmeLabel}</strong>{row.unitName && <small>{row.unitName}</small>}</td>
           <td>{row.accreditingBody}</td>
           <td>{row.referenceNumber ?? '—'}</td>

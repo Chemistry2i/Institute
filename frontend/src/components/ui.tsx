@@ -318,7 +318,22 @@ export function SortableTableHeader({ label, sortKey, activeSortKey, direction, 
 export function sortTableRows<T>(rows: T[], valueFor: (row: T) => string | number | null | undefined, direction: TableSortDirection) {
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return [...rows].sort((left, right) => {
-    const result = collator.compare(String(valueFor(left) ?? ''), String(valueFor(right) ?? ''))
+    const leftValue = valueFor(left)
+    const rightValue = valueFor(right)
+    let result: number
+    if (typeof leftValue === 'number' && typeof rightValue === 'number') {
+      result = leftValue - rightValue
+    } else if (typeof leftValue === 'string' && typeof rightValue === 'string'
+      && /^\d{4}-\d{2}-\d{2}(?:$|T|\s)/.test(leftValue)
+      && /^\d{4}-\d{2}-\d{2}(?:$|T|\s)/.test(rightValue)) {
+      const leftDate = Date.parse(leftValue)
+      const rightDate = Date.parse(rightValue)
+      result = Number.isFinite(leftDate) && Number.isFinite(rightDate)
+        ? leftDate - rightDate
+        : collator.compare(leftValue, rightValue)
+    } else {
+      result = collator.compare(String(leftValue ?? ''), String(rightValue ?? ''))
+    }
     return direction === 'ascending' ? result : -result
   })
 }

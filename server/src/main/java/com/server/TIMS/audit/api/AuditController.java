@@ -46,13 +46,29 @@ public class AuditController {
                                            @RequestParam(required = false) Instant from,
                                            @RequestParam(required = false) Instant to,
                                            @RequestParam(defaultValue = "0") int page,
-                                           @RequestParam(defaultValue = "25") int size) {
+                                           @RequestParam(defaultValue = "25") int size,
+                                           @RequestParam(defaultValue = "occurredAt") String sort,
+                                           @RequestParam(defaultValue = "desc") String direction) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
         if (from != null && to != null && !from.isBefore(to)) {
             throw new IllegalArgumentException("The end of the date range must be later than its start");
         }
+        String sortProperty = switch (sort) {
+            case "occurredAt" -> "occurredAt";
+            case "action" -> "action";
+            case "resource" -> "resource";
+            case "details" -> "details";
+            case "deviceType" -> "deviceType";
+            case "location" -> "location";
+            default -> throw new IllegalArgumentException("Unsupported audit sort field");
+        };
+        Sort.Direction sortOrder = switch (direction.toLowerCase(java.util.Locale.ROOT)) {
+            case "asc" -> Sort.Direction.ASC;
+            case "desc" -> Sort.Direction.DESC;
+            default -> throw new IllegalArgumentException("Sort direction must be asc or desc");
+        };
         String normalized = normalize(query);
         String actorQuery = normalize(actor);
         String normalizedAction = normalize(action);
@@ -64,7 +80,7 @@ public class AuditController {
         Page<AuditEvent> result = events.searchFiltered(institutionId, normalized, actorQuery,
             normalizedAction, normalizedResource, normalizedDeviceType, normalizedBrowser,
             normalizedOperatingSystem, from, to,
-            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "occurredAt")));
+            PageRequest.of(page, size, Sort.by(sortOrder, sortProperty)));
         var actorIds = result.getContent().stream()
             .map(AuditEvent::getActorUserId)
             .filter(actorId -> actorId != null)

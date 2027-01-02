@@ -10,7 +10,7 @@ import {
   type ApiNotificationTemplate,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyState, ErrorState } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyState, ErrorState, SortableTableHeader, sortTableRows, type TableSortDirection } from './ui'
 
 const automaticVariables = new Set(['firstName', 'lastName', 'email'])
 
@@ -44,6 +44,8 @@ export function CommunicationCampaigns({ templates }: { templates: ApiNotificati
   const [audienceRole, setAudienceRole] = useState('')
   const [variables, setVariables] = useState<Record<string, string>>({})
   const [scheduleValues, setScheduleValues] = useState<Record<string, string>>({})
+  const [sortKey, setSortKey] = useState<'name' | 'audience' | 'status' | 'delivery' | 'scheduledAt'>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
 
   useEffect(() => {
     let active = true
@@ -71,6 +73,17 @@ export function CommunicationCampaigns({ templates }: { templates: ApiNotificati
     && (audienceType === 'ALL_ACTIVE' || option.roleName === audienceRole))
   const canSave = canWrite && name.trim() && templateId && selectedAudience
     && manualVariables.every((variable) => (variables[variable] ?? '').trim())
+  const sortedCampaigns = sortTableRows(campaigns, (campaign) => {
+    if (sortKey === 'audience') return campaign.audienceRole ?? campaign.audienceType
+    if (sortKey === 'delivery') return campaign.pendingDeliveries
+    if (sortKey === 'scheduledAt') return campaign.scheduledAt ?? campaign.dispatchedAt ?? campaign.createdAt
+    return campaign[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
 
   const clearForm = () => {
     setEditing(null)
@@ -224,8 +237,14 @@ export function CommunicationCampaigns({ templates }: { templates: ApiNotificati
         <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} />Refresh</Button>
       </div>
       {campaigns.length ? <div className="table-responsive"><table className="data-table communication-campaign-table">
-        <thead><tr><th>Campaign</th><th>Audience</th><th>Status</th><th>Delivery</th><th>Schedule / decision</th><th>Actions</th></tr></thead>
-        <tbody>{campaigns.map((campaign) => <tr key={campaign.id}>
+        <thead><tr>
+          <SortableTableHeader label="Campaign" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Audience" sortKey="audience" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Delivery" sortKey="delivery" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <SortableTableHeader label="Schedule / decision" sortKey="scheduledAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+          <th>Actions</th></tr></thead>
+        <tbody>{sortedCampaigns.map((campaign) => <tr key={campaign.id}>
           <td><strong>{campaign.name}</strong><small>{campaign.reference} · {campaign.category} · {new Date(campaign.createdAt).toLocaleString()}</small></td>
           <td>{campaign.audienceType === 'ALL_ACTIVE' ? 'All active accounts' : campaign.audienceRole?.replace(/_/g, ' ')}
             <small>{campaign.estimatedAudience} currently match · {campaign.recipientCount} queued</small></td>
