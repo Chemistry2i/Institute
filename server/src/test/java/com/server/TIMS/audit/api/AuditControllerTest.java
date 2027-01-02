@@ -35,7 +35,8 @@ class AuditControllerTest {
             any(Pageable.class))).thenReturn(empty);
 
         AuditController controller = new AuditController(events, mock(UserAccountRepository.class));
-        controller.search("login", null, null, null, null, null, null, null, null, 0, 25);
+        controller.search("login", null, null, null, null, null, null, null, null, 0, 25,
+            "occurredAt", "desc");
 
         verify(events).searchFiltered(eq(institutionId), eq("login"), any(), any(), any(), any(),
             any(), any(), any(), any(), any(Pageable.class));
@@ -53,7 +54,7 @@ class AuditControllerTest {
 
         AuditController controller = new AuditController(events, mock(UserAccountRepository.class));
         controller.search(null, "Ada", "UPDATE", "STAFF_ACCOUNT", "Desktop", "Chrome", "Linux",
-            from, to, 0, 25);
+            from, to, 0, 25, "occurredAt", "desc");
 
         verify(events).searchFiltered(eq(institutionId), isNull(), eq("Ada"), eq("UPDATE"),
             eq("STAFF_ACCOUNT"), eq("Desktop"), eq("Chrome"), eq("Linux"), eq(from), eq(to),

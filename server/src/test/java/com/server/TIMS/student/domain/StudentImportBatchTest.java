@@ -25,7 +25,7 @@ class StudentImportBatchTest {
             UUID.randomUUID(), 3);
         batch.markPreviewed(3, 0);
 
-        batch.setCounts(3, 2, 0, 1);
+        batch.setCounts(3, 2, 0, 0, 1);
 
         assertThat(batch.getStatus()).isEqualTo(StudentImportStatus.FAILED);
         assertThat(batch.getCreatedRows()).isEqualTo(2);
