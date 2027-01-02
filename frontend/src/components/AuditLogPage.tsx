@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Eye, SlidersHorizontal } from 'lucide-react'
+import { Activity, ArrowRight, Clock3, Eye, Hash, Monitor, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent, type ApiAuditFilterOptions } from '../admissions-api'
 import { useAppContext } from '../app-context'
@@ -77,6 +77,7 @@ export function AuditLogPage() {
     browserFilter, operatingSystemFilter, fromDate, toDate,
   ].filter(Boolean).length
   const hasFilters = activeFilterCount > 0
+  const selectedChanges = parseAuditChanges(selectedEvent?.changesJson ?? null)
   const clearFilters = () => {
     setActorFilter('')
     setActionFilter('')
@@ -228,43 +229,78 @@ export function AuditLogPage() {
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Audit log pages" />}
     </Card>
     {selectedEvent && <ModalShell
-      title={`Audit event · ${selectedEvent.action.replace(/_/g, ' ')}`}
+      title={selectedEvent.action.replace(/_/g, ' ')}
       description={`${selectedEvent.resource}${selectedEvent.resourceId ? ` · ${selectedEvent.resourceId}` : ''}`}
       onClose={() => setSelectedEvent(null)}
-      footer={<Button type="button" variant="ghost" onClick={() => setSelectedEvent(null)}>Close</Button>}
+      className="audit-event-modal"
+      eyebrow="AUDIT EVENT"
+      icon={<ShieldCheck size={20} />}
+      footer={<>
+        <span className="audit-event-modal-id"><Hash size={13} />{selectedEvent.id}</span>
+        <Button type="button" variant="outline" onClick={() => setSelectedEvent(null)}>Close record</Button>
+      </>}
     >
-      <div className="detail-list">
-        {[
-          ['Event ID', selectedEvent.id],
-          ['Occurred', new Date(selectedEvent.occurredAt).toLocaleString()],
-          ['Action', selectedEvent.action],
-          ['Resource', selectedEvent.resource],
-          ['Resource ID', selectedEvent.resourceId ?? '—'],
-          ['Actor', selectedEvent.actorName || 'Unknown user'],
-          ['Actor user ID', selectedEvent.actorUserId ?? '—'],
-          ['Device', selectedEvent.deviceType || 'Unknown'],
-          ['Operating system', selectedEvent.operatingSystem || 'Unknown'],
-          ['Browser', selectedEvent.browser || 'Unknown'],
-          ['Observed client IP', selectedEvent.clientIp || 'Unavailable'],
-          ['Approximate location', selectedEvent.location || 'Unavailable; configure a local GeoIP database for coarse lookup'],
-          ['Details', selectedEvent.details || '—'],
-        ].map(([label, value]) => <div className="detail-row" key={label}>
-          <span>{label}</span><strong>{value}</strong>
-        </div>)}
+      <div className="audit-event-overview">
+        <span className="audit-event-overview-icon"><Activity size={19} /></span>
+        <div className="audit-event-overview-copy">
+          <span>Activity summary</span>
+          <strong>{selectedEvent.details || 'No additional event note was recorded.'}</strong>
+        </div>
+        <Badge tone="info">{selectedEvent.resource}</Badge>
       </div>
-      {(() => {
-        const { changes, invalid } = parseAuditChanges(selectedEvent.changesJson)
-        return <section className="audit-change-section">
-          <h4>Field changes</h4>
-          {invalid ? <p>Change details could not be read.</p> : changes.length ? <div className="table-responsive">
-            <table className="data-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
-              <tbody>{changes.map((change) => <tr key={change.field}>
-                <td>{change.field}</td><td>{change.before ?? '—'}</td><td>{change.after ?? '—'}</td>
-              </tr>)}</tbody>
-            </table>
-          </div> : <p>No field-level changes were recorded for this event.</p>}
-        </section>
-      })()}
+
+      <section className="audit-event-facts" aria-label="Event context">
+        <article className="audit-event-fact">
+          <span className="audit-event-fact-icon"><UserRound size={16} /></span>
+          <div>
+            <span className="audit-event-fact-label">Performed by</span>
+            <strong>{selectedEvent.actorName || 'Unknown user'}</strong>
+            <small>{selectedEvent.actorUserId || 'System or external actor'}</small>
+          </div>
+        </article>
+        <article className="audit-event-fact">
+          <span className="audit-event-fact-icon"><Clock3 size={16} /></span>
+          <div>
+            <span className="audit-event-fact-label">Occurred</span>
+            <strong>{new Date(selectedEvent.occurredAt).toLocaleString()}</strong>
+            <small>{selectedEvent.occurredAt}</small>
+          </div>
+        </article>
+        <article className="audit-event-fact">
+          <span className="audit-event-fact-icon"><ShieldCheck size={16} /></span>
+          <div>
+            <span className="audit-event-fact-label">Resource</span>
+            <strong>{selectedEvent.resource}</strong>
+            <small>{selectedEvent.resourceId || 'No resource ID'}</small>
+          </div>
+        </article>
+        <article className="audit-event-fact">
+          <span className="audit-event-fact-icon"><Monitor size={16} /></span>
+          <div>
+            <span className="audit-event-fact-label">Client context</span>
+            <strong>{[selectedEvent.deviceType, selectedEvent.operatingSystem, selectedEvent.browser].filter(Boolean).join(' · ') || 'Unavailable'}</strong>
+            <small>{selectedEvent.clientIp || 'IP unavailable'}{selectedEvent.location ? ` · ${selectedEvent.location}` : ''}</small>
+          </div>
+        </article>
+      </section>
+
+      <section className="audit-event-changes">
+        <div className="audit-event-section-heading">
+          <div><h3>Field changes</h3><p>Recorded values before and after this event</p></div>
+          {!selectedChanges.invalid && <Badge tone={selectedChanges.changes.length ? 'info' : 'neutral'}>
+            {selectedChanges.changes.length} {selectedChanges.changes.length === 1 ? 'field' : 'fields'}
+          </Badge>}
+        </div>
+        {selectedChanges.invalid ? <div className="audit-event-empty audit-event-error">Change details could not be read.</div>
+          : selectedChanges.changes.length ? <div className="audit-diff-list">
+            {selectedChanges.changes.map((change) => <div className="audit-diff-row" key={change.field}>
+              <strong className="audit-diff-field">{change.field.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</strong>
+              <div className="audit-diff-value audit-diff-before"><span>Before</span><code>{change.before ?? 'Not set'}</code></div>
+              <ArrowRight className="audit-diff-arrow" size={15} />
+              <div className="audit-diff-value audit-diff-after"><span>After</span><code>{change.after ?? 'Not set'}</code></div>
+            </div>)}
+          </div> : <div className="audit-event-empty">No field-level values were attached to this event.</div>}
+      </section>
     </ModalShell>}
   </>
 }

@@ -6,7 +6,7 @@ import { motion } from 'framer-motion'
 // The former browser-local preview ModuleWorkspace component was removed:
 // all routed workspaces are server-backed (see LiveOperationalModule).
 
-export function ModalShell({ title, description, children, onClose, footer, className = '', icon, variant = 'modal' }: { title: string; description: string; children: ReactNode; onClose: () => void; footer: ReactNode; className?: string; icon?: ReactNode; variant?: 'modal' | 'drawer' }) {
+export function ModalShell({ title, description, children, onClose, footer, className = '', icon, eyebrow = 'TIMS workspace', variant = 'modal' }: { title: string; description: string; children: ReactNode; onClose: () => void; footer: ReactNode; className?: string; icon?: ReactNode; eyebrow?: string; variant?: 'modal' | 'drawer' }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -29,7 +29,7 @@ export function ModalShell({ title, description, children, onClose, footer, clas
       <div className="workflow-modal-head">
         <span className="workflow-modal-head-icon" aria-hidden="true">{icon ?? <ClipboardList size={20} />}</span>
         <div className="workflow-modal-head-copy">
-          <div className="eyebrow">TIMS workspace</div>
+          <div className="eyebrow">{eyebrow}</div>
           <h2 id={titleId}>{title}</h2>
           <p id={descriptionId} className="workflow-modal-subtitle">{description}</p>
         </div>

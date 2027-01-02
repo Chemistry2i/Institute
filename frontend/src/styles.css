@@ -8217,6 +8217,262 @@ button.settings-role-row {
   max-height: calc(100vh - 40px);
 }
 
+.workflow-modal.audit-event-modal {
+  width: min(100%, 980px);
+  max-height: min(860px, calc(100vh - 40px));
+}
+
+.audit-event-modal .workflow-modal-body {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 22px;
+}
+
+.audit-event-modal .workflow-modal-foot {
+  justify-content: space-between;
+}
+
+.audit-event-modal-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.audit-event-overview {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+
+.audit-event-overview-icon,
+.audit-event-fact-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface));
+}
+
+.audit-event-overview-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.audit-event-overview-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.audit-event-overview-copy>span,
+.audit-event-fact-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+
+.audit-event-overview-copy>strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.audit-event-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.audit-event-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.audit-event-fact-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.audit-event-fact>div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.audit-event-fact>div>strong {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.audit-event-fact>div>small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.audit-event-changes {
+  min-width: 0;
+}
+
+.audit-event-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.audit-event-section-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.audit-event-section-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.audit-diff-list {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.audit-diff-row {
+  display: grid;
+  grid-template-columns: minmax(115px, .7fr) minmax(0, 1fr) 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.audit-diff-row:last-child {
+  border-bottom: 0;
+}
+
+.audit-diff-field {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-transform: capitalize;
+}
+
+.audit-diff-value {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.audit-diff-value>span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.audit-diff-value>code {
+  display: block;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface-muted);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.audit-diff-before>code {
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+}
+
+.audit-diff-after>code {
+  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+}
+
+.audit-diff-arrow {
+  color: var(--muted);
+}
+
+.audit-event-empty {
+  padding: 17px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+
+.audit-event-error {
+  color: var(--danger);
+}
+
+@media (max-width: 680px) {
+  .audit-event-modal .workflow-modal-body {
+    gap: 14px;
+    padding: 15px;
+  }
+
+  .audit-event-overview {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .audit-event-overview-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .audit-event-overview>:last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .audit-event-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .audit-diff-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+
+  .audit-diff-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
 .workflow-modal-head {
   position: sticky;
   z-index: 3;
