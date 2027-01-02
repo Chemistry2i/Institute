@@ -12942,6 +12942,22 @@ button.settings-role-row {
   overflow-x: auto;
 }
 
+.audit-filter-card {
+  margin-bottom: 12px;
+  padding-inline: 24px;
+  padding-bottom: 24px;
+}
+
+.audit-filter-card .staff-filter-row {
+  grid-template-columns: repeat(8, minmax(120px, 1fr)) auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.audit-filter-card .staff-filter-row>button {
+  justify-self: start;
+}
+
 .staff-filter-row>.live-field {
   min-width: 0;
 }
@@ -13198,6 +13214,10 @@ button.settings-role-row {
 }
 
 @media (max-width: 760px) {
+  .audit-filter-card {
+    padding-inline: 16px;
+  }
+
   .staff-directory-controls {
     align-items: stretch;
     flex-direction: column;

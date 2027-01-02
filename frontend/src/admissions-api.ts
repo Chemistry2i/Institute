@@ -1080,7 +1080,16 @@ export type ApiProcurementStaffOption = {accountId:string;employeeNumber:string;
 export type ApiProcurementCurrencyOption = {code:string}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; actorName:string; action:string; resource:string
-  resourceId:string|null; details:string; occurredAt:string
+  resourceId:string|null; details:string; clientIp:string|null; deviceType:string|null
+  browser:string|null; operatingSystem:string|null; location:string|null; changesJson:string|null
+  occurredAt:string
+}
+export type ApiAuditFilterOptions = {
+  actions:string[]; resources:string[]; deviceTypes:string[]; browsers:string[]; operatingSystems:string[]
+}
+export type ApiAuditFilters = {
+  actor?:string; action?:string; resource?:string; deviceType?:string
+  browser?:string; operatingSystem?:string; from?:string; to?:string
 }
 export type ApiInstitutionReport = {
   students:number; activeStudents:number; applications:number; invoices:number; overdueLoans:number
@@ -1583,8 +1592,10 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
     ? AbortSignal.timeout(30_000)
     : undefined
   let response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
+  const canRefreshUnauthorizedRequest = !path.startsWith('/auth/')
+    || path.split('?')[0] === '/auth/me/preferences'
   if (response.status === 401 && !options.applicantToken && !options.omitStaffToken
-    && !path.startsWith('/auth/') && hasStaffToken()) {
+    && canRefreshUnauthorizedRequest && hasStaffToken()) {
     await refreshStaffSessionOnce()
     response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
     if (response.status === 401) clearStaffToken()
@@ -4592,14 +4603,33 @@ export const admissionsApi = {
   retryBackgroundJob(id:string) {
     return request<ApiBackgroundJob>(`/administration/jobs/${encodeURIComponent(id)}/retry`, { method:'POST' })
   },
-  auditEvents(query = '', page = 0, size = 25) {
+  auditFilters() {
+    return request<ApiAuditFilterOptions>('/audit/filters')
+  },
+  auditEvents(query = '', page = 0, size = 25, filters:ApiAuditFilters = {}) {
     const params = pageParams(page, size)
     if (query.trim()) params.set('query', query.trim())
+    if (filters.actor?.trim()) params.set('actor', filters.actor.trim())
+    if (filters.action) params.set('action', filters.action)
+    if (filters.resource) params.set('resource', filters.resource)
+    if (filters.deviceType) params.set('deviceType', filters.deviceType)
+    if (filters.browser) params.set('browser', filters.browser)
+    if (filters.operatingSystem) params.set('operatingSystem', filters.operatingSystem)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
     return request<ApiPage<ApiAuditEvent>>(`/audit?${params}`)
   },
-  exportAuditLog(query = '') {
+  exportAuditLog(query = '', filters:ApiAuditFilters = {}) {
     const params = new URLSearchParams()
     if (query.trim()) params.set('query', query.trim())
+    if (filters.actor?.trim()) params.set('actor', filters.actor.trim())
+    if (filters.action) params.set('action', filters.action)
+    if (filters.resource) params.set('resource', filters.resource)
+    if (filters.deviceType) params.set('deviceType', filters.deviceType)
+    if (filters.browser) params.set('browser', filters.browser)
+    if (filters.operatingSystem) params.set('operatingSystem', filters.operatingSystem)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
     return requestBlob(`/audit/export${params.size ? `?${params}` : ''}`)
   },
   notifications() {

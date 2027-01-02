@@ -32,7 +32,6 @@ export function useAppContext() {
 }
 
 const THEME_COLORS_STORAGE_KEY = 'tims-theme-colors'
-const THEME_MODE_STORAGE_KEY = 'tims-theme-mode'
 const ROLE_STORAGE_KEY = 'tims-frontend-role'
 
 function readStoredColors(): ThemeColors {
@@ -43,14 +42,6 @@ function readStoredColors(): ThemeColors {
     return { ...defaultColors, ...parsed }
   } catch {
     return defaultColors
-  }
-}
-
-function readStoredMode(): ThemeMode {
-  try {
-    return localStorage.getItem(THEME_MODE_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
-  } catch {
-    return 'light'
   }
 }
 
@@ -75,18 +66,15 @@ export function AppProvider({ children, initialRole, initialMode }: {
 
   useEffect(() => {
     const storedRole = initialRole === undefined ? readStoredRole() : undefined
-    const storedMode = initialMode === undefined ? readStoredMode() : undefined
     const storedColors = readStoredColors()
     startTransition(() => {
       if (storedRole !== undefined) setRole(storedRole)
-      if (storedMode !== undefined) setModeState(storedMode)
       setColorsState(storedColors)
     })
-  }, [initialMode, initialRole])
+  }, [initialRole])
 
   const setMode = useCallback((nextMode: ThemeMode) => {
     setModeState(nextMode)
-    try { localStorage.setItem(THEME_MODE_STORAGE_KEY, nextMode) } catch { /* ignore */ }
   }, [])
 
   const setColors = useCallback((nextColors: ThemeColors) => {
@@ -110,6 +98,9 @@ export function AppProvider({ children, initialRole, initialMode }: {
   }, [colors])
 
   const currentRole = role ? roles.find((item) => item.name === role) : null
+  const can = useCallback((permission: Permission) =>
+    role === 'Super Administrator' || (currentRole?.permissions.includes(permission) ?? false),
+  [currentRole?.permissions, role])
   const value = useMemo<AppContextValue>(() => ({
     role,
     setRole: setRolePersisted,
@@ -117,8 +108,8 @@ export function AppProvider({ children, initialRole, initialMode }: {
     setColors,
     mode,
     setMode,
-    can: (permission) => role === 'Super Administrator' || (currentRole?.permissions.includes(permission) ?? false),
-  }), [colors, currentRole?.permissions, mode, role, setColors, setMode, setRolePersisted])
+    can,
+  }), [can, colors, mode, role, setColors, setMode, setRolePersisted])
   const rootStyle = { '--primary': colors.primary, '--secondary': colors.secondary, '--success': colors.success, '--warning': colors.warning, '--danger': colors.danger, '--info': colors.info } as CSSProperties
 
   return <AppContext.Provider value={value}><div className={`app-root ${mode === 'dark' ? 'theme-dark' : ''}`} style={rootStyle}>{children}</div></AppContext.Provider>

@@ -233,6 +233,18 @@ public class StaffService {
                 created.assignInstitutionId(institutionId);
                 return profiles.save(created);
             });
+        Map<String, Object> before = AuditService.snapshot(
+            "firstName", user.getFirstName(),
+            "lastName", user.getLastName(),
+            "employeeNumber", profile.getEmployeeNumber(),
+            "jobTitle", profile.getJobTitle(),
+            "department", profile.getDepartment(),
+            "employmentType", profile.getEmploymentType(),
+            "startDate", profile.getStartDate(),
+            "endDate", profile.getEndDate(),
+            "phone", profile.getPhone(),
+            "primaryAcademicUnitId", profile.getPrimaryAcademicUnitId(),
+            "roles", user.getRoles().stream().map(Role::getName).sorted().toList());
         user.updateName(request.firstName(), request.lastName());
         String requestedEmpNum = clean(request.employeeNumber());
         if (requestedEmpNum != null && !requestedEmpNum.equalsIgnoreCase(profile.getEmployeeNumber())) {
@@ -255,7 +267,20 @@ public class StaffService {
             }
         }
         users.save(user);
-        audit.record(actorId, "UPDATE", "STAFF_ACCOUNT", accountId.toString(), "Staff profile or roles updated");
+        Map<String, Object> after = AuditService.snapshot(
+            "firstName", user.getFirstName(),
+            "lastName", user.getLastName(),
+            "employeeNumber", profile.getEmployeeNumber(),
+            "jobTitle", profile.getJobTitle(),
+            "department", profile.getDepartment(),
+            "employmentType", profile.getEmploymentType(),
+            "startDate", profile.getStartDate(),
+            "endDate", profile.getEndDate(),
+            "phone", profile.getPhone(),
+            "primaryAcademicUnitId", profile.getPrimaryAcademicUnitId(),
+            "roles", user.getRoles().stream().map(Role::getName).sorted().toList());
+        audit.recordChanges(actorId, "UPDATE", "STAFF_ACCOUNT", accountId.toString(),
+            "Staff profile or roles updated", before, after);
         return toResponse(user, institutionId);
     }
 

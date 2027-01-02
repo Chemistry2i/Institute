@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -420,11 +421,29 @@ public class StudentService {
 
     private StudentDtos.ProfileResponse updateProfile(
         Student student, StudentDtos.ProfileRequest request, UUID actorId) {
+        Map<String, Object> before = AuditService.snapshot(
+            "phone", student.getPhone(),
+            "dateOfBirth", student.getDateOfBirth(),
+            "gender", student.getGender(),
+            "address", student.getAddress(),
+            "nextOfKinName", student.getNextOfKinName(),
+            "nextOfKinRelationship", student.getNextOfKinRelationship(),
+            "nextOfKinPhone", student.getNextOfKinPhone(),
+            "nextOfKinEmail", student.getNextOfKinEmail());
         student.updateProfile(clean(request.phone()), request.dateOfBirth(), clean(request.gender()),
             clean(request.address()), clean(request.nextOfKinName()), clean(request.nextOfKinRelationship()),
             clean(request.nextOfKinPhone()), clean(request.nextOfKinEmail()));
-        auditService.record(actorId, "UPDATE_PROFILE", "STUDENT", student.getId().toString(),
-            "Student contact profile updated");
+        Map<String, Object> after = AuditService.snapshot(
+            "phone", student.getPhone(),
+            "dateOfBirth", student.getDateOfBirth(),
+            "gender", student.getGender(),
+            "address", student.getAddress(),
+            "nextOfKinName", student.getNextOfKinName(),
+            "nextOfKinRelationship", student.getNextOfKinRelationship(),
+            "nextOfKinPhone", student.getNextOfKinPhone(),
+            "nextOfKinEmail", student.getNextOfKinEmail());
+        auditService.recordChanges(actorId, "UPDATE_PROFILE", "STUDENT", student.getId().toString(),
+            "Student contact profile updated", before, after);
         return toProfileResponse(student);
     }
 

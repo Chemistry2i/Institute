@@ -79,8 +79,21 @@ public class AcademicService {
             throw new IllegalArgumentException("Programme codes cannot be changed");
         }
         String faculty = facultyName(institutionId, request.departmentId(), request.faculty());
+        var before = AuditService.snapshot(
+            "name", programme.getName(),
+            "faculty", programme.getFaculty(),
+            "durationYears", programme.getDurationYears(),
+            "totalCredits", programme.getTotalCredits(),
+            "departmentId", programme.getDepartmentId());
         programme.update(request.name().trim(), faculty, request.durationYears(), request.totalCredits(), request.departmentId());
-        auditService.record(null, "UPDATE", "PROGRAMME", id.toString(), "Programme updated");
+        var after = AuditService.snapshot(
+            "name", programme.getName(),
+            "faculty", programme.getFaculty(),
+            "durationYears", programme.getDurationYears(),
+            "totalCredits", programme.getTotalCredits(),
+            "departmentId", programme.getDepartmentId());
+        auditService.recordChanges(null, "UPDATE", "PROGRAMME", id.toString(),
+            "Programme updated", before, after);
         return toResponse(programme);
     }
 
@@ -143,8 +156,17 @@ public class AcademicService {
             assertProgrammeInScope(scope, currentProgramme);
         }
         if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
+        var before = AuditService.snapshot(
+            "title", course.getTitle(),
+            "creditUnits", course.getCreditUnits(),
+            "programmeId", course.getProgrammeId());
         course.update(request.title().trim(), request.creditUnits(), request.programmeId());
-        auditService.record(null, "UPDATE", "COURSE_UNIT", id.toString(), "Course unit updated");
+        var after = AuditService.snapshot(
+            "title", course.getTitle(),
+            "creditUnits", course.getCreditUnits(),
+            "programmeId", course.getProgrammeId());
+        auditService.recordChanges(null, "UPDATE", "COURSE_UNIT", id.toString(),
+            "Course unit updated", before, after);
         return toResponse(course);
     }
 

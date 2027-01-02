@@ -90,6 +90,7 @@ import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -953,6 +954,7 @@ public class AdmissionsService {
     @Transactional
     public AdmissionsDtos.ApplicationResponse updateApplication(UUID id, AdmissionsDtos.ApplicationUpdateRequest request, String actorEmail) {
         AdmissionApplication application = findApplication(id);
+        Map<String, Object> before = applicationUpdateSnapshot(application);
         application.updateApplicantDetails(
             request.firstName() == null ? application.getFirstName() : request.firstName(),
             request.middleName() == null ? application.getMiddleName() : request.middleName(),
@@ -984,9 +986,27 @@ public class AdmissionsService {
                 request.disabilityDetails() == null ? application.getDisabilityDetails() : request.disabilityDetails());
         }
         applications.save(application);
-        auditService.record(actorId(actorEmail), "UPDATE_APPLICATION", "ADMISSION_APPLICATION", id.toString(),
-            application.getReference());
+        auditService.recordChanges(actorId(actorEmail), "UPDATE_APPLICATION", "ADMISSION_APPLICATION",
+            id.toString(), application.getReference(), before, applicationUpdateSnapshot(application));
         return toResponse(application);
+    }
+
+    private Map<String, Object> applicationUpdateSnapshot(AdmissionApplication application) {
+        return AuditService.snapshot(
+            "firstName", application.getFirstName(),
+            "middleName", application.getMiddleName(),
+            "lastName", application.getLastName(),
+            "email", application.getEmail(),
+            "phone", application.getPhone(),
+            "gender", application.getGender(),
+            "nationality", application.getNationality(),
+            "district", application.getDistrict(),
+            "location", application.getLocation(),
+            "previousInstitution", application.getPreviousInstitution(),
+            "qualification", application.getQualification(),
+            "completionYear", application.getCompletionYear(),
+            "intake", application.getIntake(),
+            "studyMode", application.getStudyMode());
     }
 
     @Transactional
@@ -2023,6 +2043,7 @@ public class AdmissionsService {
     public AdmissionsDtos.IntakeResponse updateIntake(UUID id, AdmissionsDtos.IntakeRequest request, String actorEmail) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionIntake intake = intakes.findByIdAndInstitutionId(id, institutionId).orElseThrow(() -> new IllegalArgumentException("Admissions intake not found"));
+        Map<String, Object> before = intakeUpdateSnapshot(intake);
         String normalizedName = request.name().trim();
         if (intakes.existsByInstitutionIdAndNameIgnoreCaseAndIdNot(institutionId, normalizedName, id)) {
             throw new IllegalArgumentException("An intake with that name already exists");
@@ -2033,8 +2054,24 @@ public class AdmissionsService {
         intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
         intakes.saveAndFlush(intake);
         addIntakeCapacities(intake, request.programmeCapacities());
-        auditService.record(actorId(actorEmail), "UPDATE", "ADMISSION_INTAKE", id.toString(), intake.getName());
+        auditService.recordChanges(actorId(actorEmail), "UPDATE", "ADMISSION_INTAKE", id.toString(),
+            intake.getName(), before, intakeUpdateSnapshot(intake));
         return toResponse(intake);
+    }
+
+    private Map<String, Object> intakeUpdateSnapshot(AdmissionIntake intake) {
+        return AuditService.snapshot(
+            "name", intake.getName(),
+            "opensOn", intake.getOpensOn(),
+            "closesOn", intake.getClosesOn(),
+            "active", intake.isActive(),
+            "applicationFeeAmount", intake.getApplicationFeeAmount(),
+            "academicPeriodId", intake.getAcademicPeriodId(),
+            "campusId", intake.getCampusId(),
+            "programmeCapacities", intake.getProgrammeCapacities().stream()
+                .map(capacity -> capacity.getProgramme().getCode() + ":" + capacity.getSeatCapacity())
+                .sorted()
+                .toList());
     }
 
     @Transactional

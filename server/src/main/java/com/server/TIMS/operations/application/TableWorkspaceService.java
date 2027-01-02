@@ -520,10 +520,17 @@ public class TableWorkspaceService {
         if (jdbc.update(sql.toString(), parameters.toArray()) != 1) {
             throw new IllegalArgumentException("Record not found");
         }
-        audit.record(actorId, "UPDATE", table.toUpperCase(Locale.ROOT), id.toString(),
-            "Institutional record updated");
-        return jdbc.queryForMap("SELECT * FROM `" + table
+        Map<String,Object> updated = jdbc.queryForMap("SELECT * FROM `" + table
             + "` WHERE institution_id = ? AND id = ?", institutionId.toString(), id.toString());
+        Map<String,Object> before = new LinkedHashMap<>();
+        Map<String,Object> after = new LinkedHashMap<>();
+        for (String field : values.keySet()) {
+            before.put(field, valueIgnoreCase(current, field));
+            after.put(field, valueIgnoreCase(updated, field));
+        }
+        audit.recordChanges(actorId, "UPDATE", table.toUpperCase(Locale.ROOT), id.toString(),
+            "Institutional record updated", before, after);
+        return updated;
     }
 
     @Transactional
@@ -579,10 +586,12 @@ public class TableWorkspaceService {
         parameters.add(currentValue);
         int updated = jdbc.update(updateSql.toString(), parameters.toArray());
         if (updated != 1) throw new IllegalArgumentException("Record not found");
-        audit.record(actorId, "UPDATE_STATUS", table.toUpperCase(Locale.ROOT), id.toString(),
-            "Workflow state changed from " + currentStatus + " to " + status);
-        return jdbc.queryForMap("SELECT * FROM `" + table
+        Map<String,Object> updatedRecord = jdbc.queryForMap("SELECT * FROM `" + table
             + "` WHERE institution_id = ? AND id = ?", institutionId.toString(), id.toString());
+        audit.recordChanges(actorId, "UPDATE_STATUS", table.toUpperCase(Locale.ROOT), id.toString(),
+            "Workflow state changed", AuditService.snapshot(stateColumn, currentValue),
+            AuditService.snapshot(stateColumn, valueIgnoreCase(updatedRecord, stateColumn)));
+        return updatedRecord;
     }
 
     @Transactional(readOnly = true)
