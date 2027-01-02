@@ -289,7 +289,7 @@ function CataloguePage() {
       <Button type="button" variant="ghost" disabled={busy} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
       <Button type="button" disabled={!importFile || busy} loading={busy} onClick={() => void runImport()}>Import catalogue</Button>
     </>}>
-      <ImportFilePicker accept=".csv,.xlsx,.xls" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+      <ImportFilePicker accept=".csv,.xlsx" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName="library-catalogue-import-template.csv" onDownloadTemplate={downloadImportTemplate}
         sampleFileName="library-catalogue-import-sample.csv" onDownloadSample={downloadImportSample}
         progress={importProgress} disabled={busy}/>
@@ -1003,7 +1003,11 @@ function renderBody(template: string, values: Record<string, string>) {
 
 async function importCatalogue(file: File, onImported: () => void, onProgress: (progress: ImportProgress) => void): Promise<boolean> {
   try {
-    const rows = await (file.name.toLowerCase().endsWith('.csv')
+    const extension = file.name.toLowerCase().split('.').pop()
+    if (extension !== 'csv' && extension !== 'xlsx') {
+      throw new Error('Only CSV and XLSX catalogue files are supported.')
+    }
+    const rows = await (extension === 'csv'
       ? new Promise<Record<string, unknown>[]>((resolve, reject) => Papa.parse<Record<string, unknown>>(file, {
         header: true, skipEmptyLines: true, transformHeader: (header) => header.trim().toLowerCase(),
         complete: (result) => result.errors.length ? reject(new Error(result.errors[0].message)) : resolve(result.data),

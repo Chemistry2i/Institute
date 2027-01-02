@@ -31,7 +31,7 @@ export function importAcademicRecords<T>(
   if (rows.length === 0) throw new Error('The import file does not contain any records.')
   const payloads = rows.map((row, index) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
-      throw new Error(`Record ${index + 1} must be a JSON object.`)
+      throw new Error(`Row ${index + 1} must contain a valid record.`)
     }
     try {
       return parseRow(row as Record<string, unknown>)
@@ -97,6 +97,36 @@ export function optionalActive(record: Record<string, unknown>) {
 function stringifyValue(value: unknown) {
   if (value === null || value === undefined) return ''
   return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+function createSampleImportValue(value: unknown, key: string): unknown {
+  if (Array.isArray(value)) {
+    if (value.length) return [createSampleImportValue(value[0], key)]
+    if (key === 'items') {
+      return [{ courseUnitId: 'SAMPLE-COURSE-001', yearLevel: 1, semester: 'SEMESTER_ONE', requirementType: 'REQUIRED' }]
+    }
+    if (key === 'bands') {
+      return [{ grade: 'SAMPLE-GRADE', minimumScore: 0, maximumScore: 100, gradePoints: 1, passGrade: true }]
+    }
+    return []
+  }
+  if (value instanceof Date) return '2027-01-01'
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([nestedKey, nestedValue]) => [
+      nestedKey,
+      createSampleImportValue(nestedValue, nestedKey),
+    ]))
+  }
+  if (key === 'minimumScore') return 0
+  if (key === 'maximumScore') return 100
+  if (key === 'passMark') return 50
+  if (typeof value === 'number') return 1
+  if (typeof value === 'boolean') return true
+  if (key === 'semester') return 'SEMESTER_ONE'
+  if (key === 'requirementType') return 'REQUIRED'
+  if (key === 'academicYear') return '2027/2028'
+  if (/date|startsOn|endsOn/i.test(key)) return '2027-01-01'
+  return `SAMPLE-${key.toUpperCase()}`
 }
 
 export function AcademicListToolbar<T>({
@@ -188,53 +218,55 @@ export function AcademicListToolbar<T>({
     ? Object.keys(records[0] as Record<string, unknown>)
     : []
   const downloadImportTemplate = () => {
-    const blob = new Blob([JSON.stringify({ records: [Object.fromEntries(templateKeys.map((key) => [key, '']))] }, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${filename}-import-template.json`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    downloadCsv(`${filename}-import-template.csv`, templateKeys, [])
   }
   const downloadImportSample = () => {
-    const record = Object.fromEntries(templateKeys.map((key) => {
-      const value = (records[0] as Record<string, unknown>)[key]
-      if (typeof value === 'number') return [key, 1]
-      if (typeof value === 'boolean') return [key, true]
-      if (Array.isArray(value)) return [key, []]
-      if (value && typeof value === 'object') return [key, {}]
-      return [key, `SAMPLE-${key.toUpperCase()}`]
-    }))
-    const blob = new Blob([JSON.stringify({ records: [record] }, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${filename}-import-sample.json`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    const templateRecord = records[0] as Record<string, unknown>
+    const sampleRow = templateKeys.map((key) => {
+      const value = createSampleImportValue(templateRecord[key], key)
+      return value && typeof value === 'object' ? JSON.stringify(value) : value
+    })
+    downloadCsv(`${filename}-import-sample.csv`, templateKeys, [sampleRow])
   }
 
-  const importJson = async (file: File) => {
+  const importAcademicFile = async (file: File) => {
     if (!file) return
     setImporting(true)
-    setImportProgress({ percentage: 0, label: 'Reading JSON file' })
+    setImportProgress({ percentage: 0, label: 'Reading import file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const contents = await readFileTextWithProgress(file, (percentage) => setImportProgress({
-        percentage: percentage * 0.15,
-        label: 'Reading JSON file',
-      }))
-      const parsed: unknown = JSON.parse(contents)
-      const rows = Array.isArray(parsed)
-        ? parsed
-        : parsed && typeof parsed === 'object' && 'records' in parsed && Array.isArray(parsed.records)
-          ? parsed.records
-          : null
-      if (!rows) throw new Error('Choose a JSON array or a TIMS academic export file.')
+      const extension = file.name.toLowerCase().split('.').pop()
+      if (extension !== 'csv' && extension !== 'xlsx') {
+        throw new Error('Only CSV and XLSX import files are supported.')
+      }
+      const workbook = extension === 'csv'
+        ? XLSX.read(await readFileTextWithProgress(file, (percentage) => setImportProgress({
+          percentage: percentage * 0.15,
+          label: 'Reading CSV file',
+        })), { type: 'string' })
+        : XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true })
+      setImportProgress({ percentage: 15, label: 'Preparing spreadsheet rows' })
+      const firstSheetName = workbook.SheetNames[0]
+      const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined
+      if (!worksheet) throw new Error('The import workbook does not contain a worksheet.')
+      const parsedRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: '', raw: true })
+      const rows = parsedRows.map((parsedRow, index) => {
+        const row = Object.fromEntries(Object.entries(parsedRow).map(([key, value]) => [key.trim(), value]))
+        for (const [key, value] of Object.entries(row)) {
+          if (typeof value !== 'string' || !value.trim().startsWith('[')) continue
+          try {
+            const parsedValue: unknown = JSON.parse(value)
+            if (!Array.isArray(parsedValue)) throw new Error()
+            row[key] = parsedValue
+          } catch {
+            throw new Error(`Row ${index + 2}, column "${key}" must contain a valid JSON array.`)
+          }
+        }
+        for (const [key, value] of Object.entries(row)) {
+          if (value instanceof Date) row[key] = value.toISOString().slice(0, 10)
+        }
+        return row
+      })
       setImportProgress({ percentage: 20, label: 'Validating records', detail: `${rows.length} record(s) found` })
       const count = await onImport(rows, (progress) => setImportProgress({
         ...progress,
@@ -270,14 +302,14 @@ export function AcademicListToolbar<T>({
       <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import</Button>
       {createAction}
     </div>
-    {importModalOpen && <ModalShell title={`Import ${label.toLowerCase()}`} description="Upload a JSON array or a TIMS export containing a records array." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+    {importModalOpen && <ModalShell title={`Import ${label.toLowerCase()}`} description="Upload a CSV or XLSX file with the required column names." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
       <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
-      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void importJson(importFile)}>Import records</Button>
+      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void importAcademicFile(importFile)}>Import records</Button>
     </>}>
-      <ImportFilePicker accept="application/json,.json" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
-        templateFileName={templateKeys.length ? `${filename}-import-template.json` : undefined}
+      <ImportFilePicker accept=".csv,.xlsx" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName={templateKeys.length ? `${filename}-import-template.csv` : undefined}
         onDownloadTemplate={templateKeys.length ? downloadImportTemplate : undefined}
-        sampleFileName={templateKeys.length ? `${filename}-import-sample.json` : undefined}
+        sampleFileName={templateKeys.length ? `${filename}-import-sample.csv` : undefined}
         onDownloadSample={templateKeys.length ? downloadImportSample : undefined}
         progress={importProgress} disabled={importing}/>
       {!templateKeys.length && <p className="settings-muted-copy">A template will be available after records have been loaded, so its field names match this module.</p>}
