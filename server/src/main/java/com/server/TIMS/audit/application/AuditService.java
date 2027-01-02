@@ -88,8 +88,8 @@ public class AuditService {
     }
 
     private String serializeChanges(Map<String, ?> before, Map<String, ?> after) {
-        Map<String, Object> previous = before == null ? Map.of() : before;
-        Map<String, Object> current = after == null ? Map.of() : after;
+        Map<String, ?> previous = before == null ? Map.of() : before;
+        Map<String, ?> current = after == null ? Map.of() : after;
         List<Map<String, String>> changes = new ArrayList<>();
         var fields = new java.util.LinkedHashSet<String>();
         fields.addAll(previous.keySet());

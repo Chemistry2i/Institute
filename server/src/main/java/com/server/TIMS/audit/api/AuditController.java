@@ -121,10 +121,10 @@ public class AuditController {
             "\"occurred_at\",\"actor\",\"action\",\"resource\",\"resource_id\",\"details\","
                 + "\"client_ip\",\"device_type\",\"browser\",\"operating_system\",\"location\",\"changes_json\"\n");
         for (AuditEvent event : records) {
-            String actor = event.getActorUserId() == null ? "System or external actor"
+            String actorDisplay = event.getActorUserId() == null ? "System or external actor"
                 : actorNames.getOrDefault(event.getActorUserId(), "Unknown user");
             csv.append(csvRow(java.util.List.of(
-                nullToEmpty(event.getOccurredAt().toString()), nullToEmpty(actor), nullToEmpty(event.getAction()),
+                nullToEmpty(event.getOccurredAt().toString()), nullToEmpty(actorDisplay), nullToEmpty(event.getAction()),
                 nullToEmpty(event.getResource()), nullToEmpty(event.getResourceId()), nullToEmpty(event.getDetails()),
                 nullToEmpty(event.getClientIp()), nullToEmpty(event.getDeviceType()), nullToEmpty(event.getBrowser()),
                 nullToEmpty(event.getOperatingSystem()), nullToEmpty(event.getLocation()),

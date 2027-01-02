@@ -257,13 +257,13 @@ public class StaffService {
             request.employmentType().trim(), request.endDate() != null ? request.endDate() : profile.getEndDate(), clean(request.phone()));
         profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(), resolvedDepartment);
         if (request.roleNames() != null) {
-            List<String> before = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
+            List<String> previousRoleNames = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
             List<String> after = replaceRoles(user, request.roleNames(), institutionId);
-            if (!before.equals(after)) {
+            if (!previousRoleNames.equals(after)) {
                 if (request.roleChangeReason() == null || request.roleChangeReason().isBlank()) {
                     throw new IllegalArgumentException("A reason is required when changing staff roles");
                 }
-                recordRoleHistory(accountId, before, after, request.roleChangeReason().trim(), actorId, institutionId);
+                recordRoleHistory(accountId, previousRoleNames, after, request.roleChangeReason().trim(), actorId, institutionId);
             }
         }
         users.save(user);
