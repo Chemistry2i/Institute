@@ -1,9 +1,19 @@
 import { useContext, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, Printer, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
+import commissionerBoldUrl from '../../assets/fonts/application-summary/commissioner/Commissioner-Bold.ttf?url'
+import commissionerMediumUrl from '../../assets/fonts/application-summary/commissioner/Commissioner-Medium.ttf?url'
+import commissionerRegularUrl from '../../assets/fonts/application-summary/commissioner/Commissioner-Regular.ttf?url'
+import commissionerSemiboldUrl from '../../assets/fonts/application-summary/commissioner/Commissioner-Semibold.ttf?url'
+import crimsonProBoldUrl from '../../assets/fonts/application-summary/crimson-pro/CrimsonPro-Bold.ttf?url'
+import crimsonProItalicUrl from '../../assets/fonts/application-summary/crimson-pro/CrimsonPro-Italic.ttf?url'
+import crimsonProMediumUrl from '../../assets/fonts/application-summary/crimson-pro/CrimsonPro-Medium.ttf?url'
+import crimsonProSemiboldUrl from '../../assets/fonts/application-summary/crimson-pro/CrimsonPro-Semibold.ttf?url'
+import sourceCodeProMediumUrl from '../../assets/fonts/application-summary/source-code-pro/SourceCodePro-Medium.ttf?url'
+import sourceCodeProSemiboldUrl from '../../assets/fonts/application-summary/source-code-pro/SourceCodePro-Semibold.ttf?url'
 import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../../app-context'
@@ -332,6 +342,55 @@ function stageTone(stage: ApplicationStage): 'neutral' | 'success' | 'warning' |
   return 'neutral'
 }
 
+function applicationSummaryFileName(reference: string) {
+  const safeReference = maskDatabaseId(reference).replace(/[^\da-z-]/gi, '') || 'application'
+  return `Official-Application-Summary-${safeReference}.pdf`
+}
+
+const applicationSummaryFonts = [
+  { file: 'Commissioner-Regular.ttf', family: 'Commissioner', style: 'normal', url: commissionerRegularUrl },
+  { file: 'Commissioner-Medium.ttf', family: 'Commissioner', style: 'medium', url: commissionerMediumUrl },
+  { file: 'Commissioner-Semibold.ttf', family: 'Commissioner', style: 'semibold', url: commissionerSemiboldUrl },
+  { file: 'Commissioner-Bold.ttf', family: 'Commissioner', style: 'bold', url: commissionerBoldUrl },
+  { file: 'CrimsonPro-Medium.ttf', family: 'Crimson Pro', style: 'normal', url: crimsonProMediumUrl },
+  { file: 'CrimsonPro-Semibold.ttf', family: 'Crimson Pro', style: 'semibold', url: crimsonProSemiboldUrl },
+  { file: 'CrimsonPro-Bold.ttf', family: 'Crimson Pro', style: 'bold', url: crimsonProBoldUrl },
+  { file: 'CrimsonPro-Italic.ttf', family: 'Crimson Pro', style: 'italic', url: crimsonProItalicUrl },
+  { file: 'SourceCodePro-Medium.ttf', family: 'Source Code Pro', style: 'medium', url: sourceCodeProMediumUrl },
+  { file: 'SourceCodePro-Semibold.ttf', family: 'Source Code Pro', style: 'semibold', url: sourceCodeProSemiboldUrl },
+] as const
+
+let applicationSummaryFontData: Promise<Map<string, string>> | null = null
+
+function loadApplicationSummaryFontData() {
+  if (!applicationSummaryFontData) {
+    applicationSummaryFontData = Promise.all(applicationSummaryFonts.map(async (font) => {
+      const response = await fetch(font.url)
+      if (!response.ok) throw new Error(`Could not load ${font.family} font (${response.status}).`)
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      let binary = ''
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+      }
+      return [font.file, btoa(binary)] as const
+    })).then((entries) => new Map(entries)).catch((error: unknown) => {
+      applicationSummaryFontData = null
+      throw error
+    })
+  }
+  return applicationSummaryFontData
+}
+
+async function registerApplicationSummaryFonts(doc: jsPDF) {
+  const fontData = await loadApplicationSummaryFontData()
+  applicationSummaryFonts.forEach((font) => {
+    const fontContent = fontData.get(font.file)
+    if (!fontContent) throw new Error(`The ${font.family} font file is unavailable.`)
+    doc.addFileToVFS(font.file, fontContent)
+    doc.addFont(font.file, font.family, font.style)
+  })
+}
+
 function allowedStageChanges(stage: ApplicationStage): ApplicationStage[] {
   const transitions: Partial<Record<ApplicationStage, ApplicationStage[]>> = {
     'Pending payment': ['Submitted', 'Rejected'],
@@ -346,20 +405,20 @@ function allowedStageChanges(stage: ApplicationStage): ApplicationStage[] {
   return [stage, ...(transitions[stage] ?? [])]
 }
 
-function generateApplicationFormPdf(
+async function generateApplicationFormPdf(
   application: Application,
   institution?: { name?: string; address?: string; email?: string; phone?: string; logoDataUrl?: string | null } | null,
 ) {
   const instName = institution?.name?.trim() || 'Peculiar Metropolitan Institute'
-  const instAddress = institution?.address?.trim() || ''
-  const instContact = [institution?.email?.trim(), institution?.phone?.trim()].filter(Boolean).join(' · ')
   const cachedLogo = institution?.logoDataUrl || getCachedInstitutionBranding()?.logoDataUrl || null
-  const doc = new jsPDF()
+  const doc = new jsPDF({ putOnlyUsedFonts: true })
+  await registerApplicationSummaryFonts(doc)
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const marginX = 14
   const contentWidth = pageWidth - marginX * 2
   let y = 16
+  let pageNumber = 1
   if (cachedLogo && cachedLogo.startsWith('data:image/')) {
     try {
       const fmt = cachedLogo.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG'
@@ -368,141 +427,245 @@ function generateApplicationFormPdf(
   }
 
   const drawRepeatHeader = () => {
-    doc.setFont('times', 'bold')
+    doc.setFillColor(19, 41, 75)
+    doc.rect(0, 0, pageWidth * 0.78, 5, 'F')
+    doc.setFillColor(154, 123, 62)
+    doc.rect(pageWidth * 0.78, 0, pageWidth * 0.22, 5, 'F')
+    doc.setFont('Crimson Pro', 'semibold')
     doc.setFontSize(9)
-    doc.setTextColor(23, 74, 132)
+    doc.setTextColor(19, 41, 75)
     doc.text(instName.toUpperCase(), marginX, 13)
-    doc.setFont('times', 'normal')
+    doc.setFont('Source Code Pro', 'medium')
     doc.setFontSize(8)
-    doc.setTextColor(71, 85, 105)
-    doc.text(`OFFICIAL APPLICATION FORM · ${application.id}`, marginX, 18)
-    doc.setDrawColor(22, 133, 107)
-    doc.line(marginX, 21, pageWidth - marginX, 21)
-    y = 28
+    doc.setTextColor(19, 41, 75)
+    doc.text(`${maskDatabaseId(application.id)} · ${application.name}`, pageWidth - marginX, 13, { align: 'right' })
+    doc.setDrawColor(19, 41, 75)
+    doc.setLineWidth(0.5)
+    doc.line(marginX, 18, pageWidth - marginX, 18)
+    y = 24
   }
 
   const ensureSpace = (needed = 12) => {
     if (y + needed > pageHeight - 20) {
       doc.addPage()
+      pageNumber += 1
       drawRepeatHeader()
     }
   }
 
-  const drawSectionTitle = (title: string) => {
+  const drawSectionTitle = (title: string, meta?: string) => {
     ensureSpace(16)
+    const match = title.match(/^(\d+)\.\s*(.*)$/)
+    const number = match?.[1]?.padStart(2, '0') ?? ''
+    const heading = match?.[2] ?? title
     y += 3
-    doc.setFillColor(240, 245, 249)
-    doc.rect(marginX, y - 4.5, contentWidth, 7, 'F')
-    doc.setFont('times', 'bold')
+    doc.setFont('Source Code Pro', 'semibold')
+    doc.setFontSize(8)
+    doc.setTextColor(154, 123, 62)
+    if (number) doc.text(number, marginX, y)
+    doc.setFont('Crimson Pro', 'bold')
     doc.setFontSize(10)
-    doc.setTextColor(15, 23, 42)
-    doc.text(title.toUpperCase(), marginX + 2, y)
-    y += 6
-    doc.setFont('times', 'normal')
-    doc.setFontSize(9.5)
-    doc.setTextColor(30, 41, 59)
+    doc.setTextColor(19, 41, 75)
+    doc.text(heading.toUpperCase(), marginX + (number ? 10 : 0), y)
+    if (meta) {
+      doc.setFont('Commissioner', 'normal')
+      doc.setFontSize(7)
+      doc.setTextColor(113, 128, 150)
+      doc.text(meta, pageWidth - marginX, y, { align: 'right' })
+    }
+    y += 2
+    doc.setDrawColor(184, 196, 212)
+    doc.setLineWidth(0.25)
+    doc.line(marginX, y, pageWidth - marginX, y)
+    y += 4
   }
 
-  const drawField = (label: string, value: string) => {
-    const safeValue = value?.trim() || 'N/A'
-    const lines = doc.splitTextToSize(`${label}: ${safeValue}`, contentWidth - 4) as string[]
-    ensureSpace(lines.length * 5.2 + 2)
-    doc.setFont('times', 'bold')
-    doc.text(`${label}:`, marginX + 2, y)
-    const labelWidth = doc.getTextWidth(`${label}: `)
-    doc.setFont('times', 'normal')
-    if (labelWidth < 52) {
-      const wrapped = doc.splitTextToSize(safeValue, contentWidth - labelWidth - 6) as string[]
-      doc.text(wrapped, marginX + 2 + labelWidth, y)
-      y += wrapped.length * 5.2
-    } else {
-      y += 4.8
-      const wrapped = doc.splitTextToSize(safeValue, contentWidth - 6) as string[]
-      doc.text(wrapped, marginX + 4, y)
-      y += wrapped.length * 5.2
-    }
+  const drawGrid = (
+    fields: Array<{ label: string; value: string; span?: number }>,
+    columns = 4,
+    tone: 'cool' | 'gold' = 'cool',
+  ) => {
+    const rows: Array<Array<{ label: string; value: string; span: number }>> = []
+    let row: Array<{ label: string; value: string; span: number }> = []
+    let usedColumns = 0
+    fields.forEach((field) => {
+      const span = Math.min(columns, Math.max(1, field.span ?? 1))
+      if (usedColumns + span > columns) {
+        rows.push(row)
+        row = []
+        usedColumns = 0
+      }
+      row.push({ ...field, span })
+      usedColumns += span
+      if (usedColumns === columns) {
+        rows.push(row)
+        row = []
+        usedColumns = 0
+      }
+    })
+    if (row.length) rows.push(row)
+
+    rows.forEach((gridRow) => {
+      const prepared = gridRow.map((field) => {
+        const cellWidth = contentWidth * field.span / columns
+        doc.setFont('Commissioner', 'medium')
+        doc.setFontSize(8)
+        const lines = doc.splitTextToSize(field.value?.trim() || 'N/A', cellWidth - 7) as string[]
+        return { ...field, cellWidth, lines }
+      })
+      const rowHeight = Math.max(13, ...prepared.map((field) => 8 + field.lines.length * 3.8))
+      ensureSpace(rowHeight + 1)
+      if (tone === 'gold') {
+        doc.setFillColor(247, 243, 234)
+        doc.setDrawColor(230, 220, 198)
+      } else {
+        doc.setFillColor(247, 249, 252)
+        doc.setDrawColor(220, 227, 236)
+      }
+      doc.setLineWidth(0.25)
+      doc.rect(marginX, y, contentWidth, rowHeight, 'FD')
+      let x = marginX
+      prepared.forEach((field, index) => {
+        if (index > 0) doc.line(x, y, x, y + rowHeight)
+        doc.setFont('Commissioner', 'semibold')
+        doc.setFontSize(6.5)
+        doc.setTextColor(113, 128, 150)
+        doc.text(field.label.toUpperCase(), x + 3, y + 4)
+        doc.setFont('Commissioner', 'medium')
+        doc.setFontSize(8)
+        doc.setTextColor(26, 32, 44)
+        doc.text(field.lines, x + 3, y + 8)
+        x += field.cellWidth
+      })
+      y += rowHeight + 2
+    })
   }
 
   const drawOfferedProgramme = () => {
     if (!application.offeredProgrammeChoiceId) return
     const offered = application.programmeChoices?.find((choice) =>
       choice.id === application.offeredProgrammeChoiceId)
+    doc.setFont('Crimson Pro', 'bold')
+    doc.setFontSize(10)
     const programmeLines = doc.splitTextToSize(
       offered ? `${offered.name} (${offered.code})` : application.offeredProgrammeChoiceId,
-      contentWidth - 10,
+      contentWidth * 0.53,
     ) as string[]
-    const offerDetails = [
-      `Offer status: ${application.stage}`,
-      application.offerExpiresOn ? `Response deadline: ${application.offerExpiresOn}` : '',
-      application.offerConditional ? 'Conditional offer' : 'Unconditional offer',
-      application.offerConditional ? application.offerConditions || '' : '',
-    ].filter(Boolean).join(' · ')
-    const detailLines = doc.splitTextToSize(offerDetails, contentWidth - 10) as string[]
-    const boxHeight = 17 + programmeLines.length * 5.5 + detailLines.length * 4
+    const conditions = application.offerConditional ? application.offerConditions || '' : ''
+    doc.setFont('Commissioner', 'normal')
+    doc.setFontSize(6.5)
+    const conditionLines = conditions ? doc.splitTextToSize(conditions, contentWidth * 0.46) as string[] : []
+    const boxHeight = Math.max(24, 16 + programmeLines.length * 4.5, 18 + conditionLines.length * 3.5)
     ensureSpace(boxHeight + 4)
-    doc.setFillColor(236, 253, 245)
-    doc.setDrawColor(13, 148, 136)
-    doc.rect(marginX, y, contentWidth, boxHeight, 'FD')
-    doc.setFont('times', 'bold')
-    doc.setFontSize(8)
-    doc.setTextColor(15, 118, 110)
-    doc.text('OFFERED PROGRAMME', marginX + 5, y + 6)
-    doc.setFontSize(13)
-    doc.setTextColor(15, 23, 42)
-    doc.text(programmeLines, marginX + 5, y + 12)
-    const detailsY = y + 12 + programmeLines.length * 5.5 + 2
-    doc.setFont('times', 'normal')
-    doc.setFontSize(8)
-    doc.setTextColor(51, 65, 85)
-    doc.text(detailLines, marginX + 5, detailsY)
+    doc.setFillColor(234, 246, 240)
+    doc.setDrawColor(183, 225, 203)
+    doc.roundedRect(marginX, y, contentWidth, boxHeight, 1, 1, 'FD')
+    doc.setFillColor(21, 107, 69)
+    doc.roundedRect(marginX, y, 3, boxHeight, 1, 1, 'F')
+    doc.setFont('Commissioner', 'semibold')
+    doc.setFontSize(6.5)
+    doc.setTextColor(21, 107, 69)
+    doc.text(`OFFERED PROGRAMME · ${application.offerConditional ? 'CONDITIONAL' : 'UNCONDITIONAL'} OFFER`, marginX + 6, y + 6)
+    doc.setFont('Crimson Pro', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(19, 41, 75)
+    doc.text(programmeLines, marginX + 6, y + 12)
+    const detailsX = marginX + contentWidth * 0.64
+    doc.setFont('Commissioner', 'semibold')
+    doc.setFontSize(6)
+    doc.setTextColor(74, 85, 104)
+    doc.text('OFFER STATUS', detailsX, y + 6)
+    doc.text('RESPONSE DEADLINE', pageWidth - marginX - 38, y + 6)
+    doc.setFont('Commissioner', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(21, 107, 69)
+    doc.text(application.stage, detailsX, y + 11)
+    doc.setTextColor(26, 32, 44)
+    doc.text(application.offerExpiresOn || 'Not specified', pageWidth - marginX, y + 11, { align: 'right' })
+    if (conditionLines.length) {
+      doc.setFontSize(6.5)
+      doc.setTextColor(74, 85, 104)
+      doc.text(conditionLines, detailsX, y + 16)
+    }
     y += boxHeight + 4
-    doc.setFontSize(9.5)
-    doc.setTextColor(30, 41, 59)
   }
 
-  const drawTable = (headers: string[], rows: string[][], widths: number[]) => {
+  const drawTable = (
+    headers: string[],
+    rows: string[][],
+    widths: number[],
+    tableX = marginX,
+    tableWidth = contentWidth,
+  ) => {
     const rowPadding = 2
     const lineHeight = 3.8
     const headerHeight = 8
-    const tableWidths = widths.map((width) => contentWidth * width)
+    const tableWidths = widths.map((width) => tableWidth * width)
     const drawHeader = () => {
-      doc.setFillColor(23, 74, 132)
-      doc.setDrawColor(203, 213, 225)
-      doc.rect(marginX, y, contentWidth, headerHeight, 'FD')
-      doc.setFont('times', 'bold')
-      doc.setFontSize(6.5)
+      doc.setFillColor(19, 41, 75)
+      doc.setDrawColor(184, 196, 212)
+      doc.rect(tableX, y, tableWidth, headerHeight, 'FD')
+      doc.setFont('Commissioner', 'semibold')
+      doc.setFontSize(6.2)
       doc.setTextColor(255, 255, 255)
-      let x = marginX
+      let x = tableX
       headers.forEach((header, index) => {
         const lines = doc.splitTextToSize(header, tableWidths[index] - rowPadding * 2) as string[]
         doc.text(lines, x + rowPadding, y + 3.2)
         x += tableWidths[index]
       })
       y += headerHeight
-      doc.setFont('times', 'normal')
-      doc.setFontSize(7.5)
-      doc.setTextColor(30, 41, 59)
+      doc.setFont('Commissioner', 'normal')
+      doc.setFontSize(7)
+      doc.setTextColor(26, 32, 44)
     }
 
     ensureSpace(headerHeight + 8)
     drawHeader()
     rows.forEach((row, rowIndex) => {
+      doc.setFont('Commissioner', 'normal')
+      doc.setFontSize(7)
       const wrapped = row.map((value, index) =>
         doc.splitTextToSize(value?.trim() || 'N/A', tableWidths[index] - rowPadding * 2) as string[])
       const rowHeight = Math.max(7, Math.max(...wrapped.map((lines) => lines.length)) * lineHeight + rowPadding * 2)
       if (y + rowHeight > pageHeight - 20) {
         doc.addPage()
+        pageNumber += 1
         drawRepeatHeader()
         drawHeader()
       }
-      if (rowIndex % 2 === 0) doc.setFillColor(239, 246, 252)
-      else doc.setFillColor(250, 252, 254)
-      doc.rect(marginX, y, contentWidth, rowHeight, 'F')
-      doc.setDrawColor(203, 213, 225)
-      doc.rect(marginX, y, contentWidth, rowHeight)
-      let x = marginX
+      if (rowIndex % 2 === 0) doc.setFillColor(247, 249, 252)
+      else doc.setFillColor(255, 255, 255)
+      doc.rect(tableX, y, tableWidth, rowHeight, 'F')
+      doc.setDrawColor(220, 227, 236)
+      doc.rect(tableX, y, tableWidth, rowHeight)
+      let x = tableX
       wrapped.forEach((lines, index) => {
-        doc.text(lines, x + rowPadding, y + rowPadding + 2.8)
+        const cellValue = row[index]?.trim()
+        if (cellValue && headers[index] === 'Requirement' && ['Required', 'Optional'].includes(cellValue)) {
+          const required = cellValue === 'Required'
+          doc.setFont('Commissioner', 'semibold')
+          doc.setFontSize(6)
+          doc.setTextColor(...(required ? [19, 41, 75] as [number, number, number] : [113, 128, 150] as [number, number, number]))
+          doc.setFillColor(...(required ? [237, 242, 248] as [number, number, number] : [241, 245, 249] as [number, number, number]))
+          const badgeWidth = doc.getTextWidth(cellValue) + 4
+          doc.roundedRect(x + rowPadding, y + 1.2, badgeWidth, 4.6, 0.8, 0.8, 'F')
+          doc.text(cellValue, x + rowPadding + 2, y + 4.5)
+        } else if (cellValue && headers[index] === 'Verification' && ['Verified', 'Received', 'Missing'].includes(cellValue)) {
+          const verified = cellValue === 'Verified'
+          doc.setFont('Commissioner', 'semibold')
+          doc.setFontSize(6)
+          doc.setTextColor(...(verified ? [21, 107, 69] as [number, number, number] : [154, 123, 62] as [number, number, number]))
+          doc.setFillColor(...(verified ? [234, 246, 240] as [number, number, number] : [247, 243, 234] as [number, number, number]))
+          const badgeWidth = doc.getTextWidth(cellValue) + 4
+          doc.roundedRect(x + rowPadding, y + 1.2, badgeWidth, 4.6, 0.8, 0.8, 'F')
+          doc.text(cellValue, x + rowPadding + 2, y + 4.5)
+        } else {
+          doc.setFont('Commissioner', 'normal')
+          doc.setFontSize(7)
+          doc.setTextColor(26, 32, 44)
+          doc.text(lines, x + rowPadding, y + rowPadding + 2.8)
+        }
         x += tableWidths[index]
         if (index < wrapped.length - 1) doc.line(x, y, x, y + rowHeight)
       })
@@ -519,8 +682,9 @@ function generateApplicationFormPdf(
     return undefined
   }
 
-  const drawEducationLevel = (title: string, records: PdfEducationRecord[]) => {
-    drawSectionTitle(title)
+  const drawEducationLevel = (title: string, records: PdfEducationRecord[], twoColumns = false) => {
+    const subjectCount = records.reduce((total, record) => total + record.academicResults.length, 0)
+    drawSectionTitle(title, subjectCount ? `${subjectCount} subject${subjectCount === 1 ? '' : 's'} recorded` : 'No subjects recorded')
     const tableRecords: PdfEducationRecord[] = records.length ? records : [{
       schoolName: '',
       completionYear: '',
@@ -528,66 +692,122 @@ function generateApplicationFormPdf(
       academicResults: [],
     }]
     tableRecords.forEach((record, index) => {
-      if (tableRecords.length > 1) drawField('Record', String(index + 1))
-      drawField('School', record.schoolName)
-      drawField('Completion year', record.completionYear)
-      drawField('UNEB index number', record.indexNumber)
-      drawTable(
-        ['Subject', 'Grade', 'Examination body'],
-        record.academicResults.length
-          ? record.academicResults.map((result) => [result.subject, result.grade, result.examinationBody || 'N/A'])
-          : [['No subjects recorded', 'N/A', 'N/A']],
-        [0.46, 0.18, 0.36],
-      )
+      if (tableRecords.length > 1) drawSectionTitle(`Record ${index + 1}`)
+      drawGrid([
+        { label: 'School / Institution', value: record.schoolName, span: 2 },
+        { label: 'Completion Year', value: record.completionYear },
+        { label: 'UNEB Index Number', value: record.indexNumber },
+      ], 4, 'gold')
+      const subjectRows = record.academicResults.map((result) => [
+        result.subject, result.grade, result.examinationBody || 'N/A',
+      ])
+      if (twoColumns && subjectRows.length > 5) {
+        const midpoint = Math.ceil(subjectRows.length / 2)
+        const estimatedHeight = 8 + midpoint * 8 + 3
+        if (y + estimatedHeight <= pageHeight - 20) {
+          const leftRows = subjectRows.slice(0, midpoint)
+          const rightRows = subjectRows.slice(midpoint)
+          const halfWidth = (contentWidth - 4) / 2
+          const tableY = y
+          drawTable(['Subject', 'Grade', 'Body'], leftRows, [0.62, 0.17, 0.21], marginX, halfWidth)
+          const leftEnd = y
+          y = tableY
+          drawTable(['Subject', 'Grade', 'Body'], rightRows, [0.62, 0.17, 0.21], marginX + halfWidth + 4, halfWidth)
+          y = Math.max(leftEnd, y)
+        } else {
+          drawTable(['Subject', 'Grade', 'Examination body'], subjectRows, [0.46, 0.18, 0.36])
+        }
+      } else {
+        drawTable(
+          ['Subject', 'Grade', 'Examination body'],
+          subjectRows.length ? subjectRows : [['No subjects recorded', 'N/A', 'N/A']],
+          [0.46, 0.18, 0.36],
+        )
+      }
     })
   }
 
   // Header
-  doc.setFont('times', 'bold')
-  doc.setFontSize(14)
-  doc.setTextColor(15, 23, 42)
-  doc.text(instName.toUpperCase(), marginX, y)
-  y += 5.5
-  if (instAddress || instContact) {
-    doc.setFont('times', 'normal')
-    doc.setFontSize(8.5)
-    doc.setTextColor(71, 85, 105)
-    if (instAddress) {
-      doc.text(instAddress, marginX, y)
-      y += 4.2
-    }
-    if (instContact) {
-      doc.text(instContact, marginX, y)
-      y += 4.2
-    }
+  doc.setFillColor(19, 41, 75)
+  doc.rect(0, 0, pageWidth * 0.78, 5, 'F')
+  doc.setFillColor(154, 123, 62)
+  doc.rect(pageWidth * 0.78, 0, pageWidth * 0.22, 5, 'F')
+  const brandX = marginX + 19
+  if (cachedLogo?.startsWith('data:image/')) {
+    try {
+      const fmt = cachedLogo.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG'
+      doc.addImage(cachedLogo, fmt, marginX, 11, 15, 15)
+    } catch { /* ignore invalid image */ }
+  } else {
+    const monogram = instName.split(/\s+/).filter(Boolean).slice(0, 3).map((word) => word[0]).join('').toUpperCase()
+    doc.setFillColor(19, 41, 75)
+    doc.roundedRect(marginX, 11, 15, 15, 2, 2, 'F')
+    doc.setDrawColor(154, 123, 62)
+    doc.roundedRect(marginX + 1, 12, 13, 13, 1.5, 1.5, 'S')
+    doc.setFont('Crimson Pro', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(255, 255, 255)
+    doc.text(monogram, marginX + 7.5, 20.2, { align: 'center' })
   }
-  doc.setFont('times', 'bold')
-  doc.setFontSize(11)
-  doc.setTextColor(13, 148, 136)
-  doc.text('OFFICE OF ADMISSIONS · OFFICIAL APPLICATION FORM', marginX, y + 1)
-  y += 4
-  doc.setDrawColor(203, 213, 225)
-  doc.line(marginX, y, pageWidth - marginX, y)
-  y += 6
-
-  doc.setFont('times', 'normal')
-  doc.setFontSize(9.5)
-  doc.setTextColor(30, 41, 59)
-  drawField('Application Reference', application.id)
-  drawField('Current Stage', application.stage)
-  drawField('Submitted On', application.createdAt ? new Date(application.createdAt).toLocaleString() : 'Recorded in admissions registry')
-  drawField('Generated On', new Date().toLocaleString())
+  doc.setFont('Crimson Pro', 'bold')
+  doc.setFontSize(12)
+  doc.setTextColor(19, 41, 75)
+  const brandLines = doc.splitTextToSize(instName.toUpperCase(), 91) as string[]
+  doc.text(brandLines, brandX, 15)
+  const subtitleY = 16 + brandLines.length * 4
+  doc.setFont('Commissioner', 'semibold')
+  doc.setFontSize(6.5)
+  doc.setTextColor(154, 123, 62)
+  doc.text('OFFICE OF ADMISSIONS & ACADEMIC REGISTRY', brandX, subtitleY)
+  doc.setFont('Crimson Pro', 'italic')
+  doc.setFontSize(9)
+  doc.setTextColor(74, 85, 104)
+  doc.text('Official Application Summary', brandX, subtitleY + 4.5)
+  const reference = maskDatabaseId(application.id)
+  const referenceWidth = 71
+  const referenceX = pageWidth - marginX - referenceWidth
+  doc.setFillColor(247, 249, 252)
+  doc.setDrawColor(184, 196, 212)
+  doc.roundedRect(referenceX, 10, referenceWidth, 8, 1, 1, 'FD')
+  doc.setFont('Source Code Pro', 'semibold')
+  doc.setFontSize(7)
+  doc.setTextColor(19, 41, 75)
+  doc.text(`REF: ${reference}`, referenceX + 3, 15.3)
+  const positiveStage = ['Approved', 'Offer issued', 'Accepted', 'Enrolled'].includes(application.stage)
+  const statusFill: [number, number, number] = positiveStage ? [234, 246, 240]
+    : ['Rejected', 'Declined'].includes(application.stage) ? [254, 242, 242] : [247, 243, 234]
+  const statusBorder: [number, number, number] = positiveStage ? [183, 225, 203]
+    : ['Rejected', 'Declined'].includes(application.stage) ? [254, 202, 202] : [230, 220, 198]
+  const statusText: [number, number, number] = positiveStage ? [21, 107, 69]
+    : ['Rejected', 'Declined'].includes(application.stage) ? [185, 28, 28] : [154, 123, 62]
+  doc.setFillColor(...statusFill)
+  doc.setDrawColor(...statusBorder)
+  doc.roundedRect(referenceX, 20, referenceWidth, 7, 3, 3, 'FD')
+  doc.setFont('Commissioner', 'semibold')
+  doc.setFontSize(6.5)
+  doc.setTextColor(...statusText)
+  doc.text(`STAGE: ${application.stage.toUpperCase()}`, referenceX + 3, 24.6)
+  doc.setFont('Commissioner', 'normal')
+  doc.setFontSize(6.5)
+  doc.setTextColor(113, 128, 150)
+  doc.text(`Submitted: ${application.createdAt ? new Date(application.createdAt).toLocaleString() : 'Recorded'}`, pageWidth - marginX, 31, { align: 'right' })
+  doc.text(`Generated: ${new Date().toLocaleString()}`, pageWidth - marginX, 35, { align: 'right' })
+  doc.setDrawColor(19, 41, 75)
+  doc.setLineWidth(0.6)
+  doc.line(marginX, 40, pageWidth - marginX, 40)
+  y = 45
 
   drawSectionTitle('1. Applicant Personal Details')
-  drawField('Full Name', application.name)
-  drawField('Email Address', application.email)
-  drawField('Phone Number', application.phone)
-  drawField('Date of Birth', application.dateOfBirth || '')
-  drawField('Gender', application.gender || '')
-  drawField('Disability / Accessibility Support', application.hasDisability === true ? 'Yes' : application.hasDisability === false ? 'No' : 'Not provided')
-  if (application.hasDisability && application.disabilityDetails) drawField('Disability / Support Details', application.disabilityDetails)
-  drawField('Nationality', application.nationality || '')
-  drawField('District / Location', [application.district, application.location || application.address].filter(Boolean).join(' · '))
+  drawGrid([
+    { label: 'Full Name', value: application.name, span: 2 },
+    { label: 'Date of Birth', value: application.dateOfBirth || '' },
+    { label: 'Gender', value: application.gender || '' },
+    { label: 'Email Address', value: application.email, span: 2 },
+    { label: 'Phone Number', value: application.phone },
+    { label: 'Nationality', value: application.nationality || '' },
+    { label: 'District / Location', value: [application.district, application.location || application.address].filter(Boolean).join(' · '), span: 2 },
+    { label: 'Disability / Accessibility Support', value: application.hasDisability === true ? application.disabilityDetails ? `Yes · ${application.disabilityDetails}` : 'Yes' : application.hasDisability === false ? 'No' : 'Not provided', span: 2 },
+  ])
 
   drawSectionTitle('2. Programme Choices & Intake')
   if (application.programmeChoices && application.programmeChoices.length > 0) {
@@ -614,10 +834,12 @@ function generateApplicationFormPdf(
 
   drawSectionTitle('3. Next of Kin / Emergency Contact')
   const kinName = [application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ')
-  drawField('Full Name', kinName)
-  drawField('Relationship', application.nextOfKin?.relationship || '')
-  drawField('Phone Number', application.nextOfKin?.phone || '')
-  drawField('Email Address', application.nextOfKin?.email || '')
+  drawGrid([
+    { label: 'Full Name', value: kinName },
+    { label: 'Relationship', value: application.nextOfKin?.relationship || '' },
+    { label: 'Phone Number', value: application.nextOfKin?.phone || '' },
+    { label: 'Email Address', value: application.nextOfKin?.email || '' },
+  ])
 
   const oLevelRecords: PdfEducationRecord[] = []
   const aLevelRecords: PdfEducationRecord[] = []
@@ -631,7 +853,10 @@ function generateApplicationFormPdf(
         schoolName: record.schoolName,
         completionYear: String(record.completionYear),
         indexNumber: [record.centreNumber, record.candidateNumber].filter(Boolean).join('/'),
-        academicResults: record.academicResults,
+        academicResults: record.academicResults.map((result) => ({
+          ...result,
+          subject: result.subject === otherSubjectOption ? result.subjectOther || result.subject : result.subject,
+        })),
       }
       if (record.level === 'UCE') oLevelRecords.push(pdfRecord)
       else aLevelRecords.push(pdfRecord)
@@ -688,7 +913,12 @@ function generateApplicationFormPdf(
       : recognizedEducation.length === 1 ? [] : academicResults
   }
 
-  drawEducationLevel('4. O-Level Education (UCE)', oLevelRecords)
+  drawEducationLevel('4. O-Level Education (UCE)', oLevelRecords, true)
+  if (pageNumber === 1) {
+    doc.addPage()
+    pageNumber += 1
+    drawRepeatHeader()
+  }
   drawEducationLevel('5. A-Level Education (UACE)', aLevelRecords)
   if (otherEducation.length || unassignedResults.length) {
     drawSectionTitle('Other Previous Education & Unassigned Results')
@@ -714,42 +944,127 @@ function generateApplicationFormPdf(
     }
   }
 
-  drawSectionTitle('6. Supporting Documents Checklist')
-  if (application.documents.length > 0) {
-    for (const item of application.documents) {
-      drawField(
-        `${item.name}${item.required ? ' (Required)' : ''}`,
-        `${item.status}${item.fileName ? ` — File: ${item.fileName}` : ' — No file attached'}`,
-      )
-    }
-  } else {
-    drawField('Documents', 'No document requirements recorded')
+  const qualificationDetails = [
+    { label: 'Admission Route', value: application.admissionRoute || '' },
+    { label: 'Diploma Qualification', value: [application.diplomaTitle, application.diplomaInstitution, application.diplomaClassification, application.diplomaCompletionYear].filter(Boolean).join(' · ') },
+    { label: 'Higher Education Certificate', value: [application.hecTitle, application.hecInstitution, application.hecClassification, application.hecCompletionYear].filter(Boolean).join(' · ') },
+    { label: 'Mature Entry', value: [application.matureExamBody, application.matureExamYear, application.matureExamScore != null ? `Score ${application.matureExamScore}` : '', application.maturePassMark != null ? `Pass mark ${application.maturePassMark}` : ''].filter(Boolean).join(' · ') },
+    { label: 'International Qualification', value: [application.intlQualificationName, application.intlQualificationSystem, application.intlCountry, application.intlAwardingBody, application.intlExaminationYear].filter(Boolean).join(' · ') },
+    { label: 'Degree Qualification', value: [application.degreeTitle, application.degreeField, application.degreeUniversity, application.degreeClassification, application.degreeGraduationYear].filter(Boolean).join(' · ') },
+    { label: 'Master’s Qualification', value: [application.mastersDegreeTitle, application.mastersField, application.mastersUniversity, application.mastersClassification, application.mastersGraduationYear, application.mastersCgpa != null ? `CGPA ${application.mastersCgpa}` : ''].filter(Boolean).join(' · ') },
+    { label: 'Doctoral Research', value: [application.phdPreviousDegree, application.phdResearchTitle, application.phdResearchArea, application.phdConceptSummary].filter(Boolean).join(' · ') },
+  ].filter((detail) => Boolean(detail.value))
+  if (qualificationDetails.length) {
+    drawSectionTitle('Additional Qualification Details')
+    drawGrid(qualificationDetails.map((detail) => ({ ...detail, span: 2 })))
   }
 
+  const verifiedDocumentCount = application.documents.filter((item) => item.status === 'Verified').length
+  drawSectionTitle(
+    '6. Supporting Documents Checklist',
+    `${verifiedDocumentCount} of ${application.documents.length} verified`,
+  )
+  drawTable(
+    ['Document type', 'Requirement', 'Submitted file', 'Verification'],
+    application.documents.length ? application.documents.map((item) => [
+      item.name,
+      item.required ? 'Required' : 'Optional',
+      item.fileName || 'Not submitted',
+      item.status,
+    ]) : [['No document requirements recorded', 'N/A', 'N/A', 'N/A']],
+    [0.3, 0.2, 0.29, 0.21],
+  )
+
   drawSectionTitle('7. Declaration & Official Verification')
-  const declaration = `I certify that all information provided in application ${application.id} to ${instName} is accurate and complete. This form is permanently stored in the institution's admissions registry and may be regenerated at any time.`
-  const declLines = doc.splitTextToSize(declaration, contentWidth - 4) as string[]
-  ensureSpace(declLines.length * 5.2 + 18)
-  doc.text(declLines, marginX + 2, y)
-  y += declLines.length * 5.2 + 8
-  doc.text('Applicant Signature: ________________________     Date: _______________', marginX + 2, y)
-  y += 8
-  doc.text('Admissions Officer: _________________________     Stamp / Date: _________', marginX + 2, y)
+  const declaration = `I certify that all information provided in application ${reference} to ${instName} is accurate and complete. This form is permanently stored in the institution's admissions registry and may be regenerated at any time.`
+  doc.setFont('Crimson Pro', 'normal')
+  doc.setFontSize(8.5)
+  const declLines = doc.splitTextToSize(declaration, contentWidth - 12) as string[]
+  const declarationHeight = Math.max(43, 40 + declLines.length * 4.2)
+  ensureSpace(declarationHeight + 17)
+  doc.setFillColor(255, 255, 255)
+  doc.setDrawColor(184, 196, 212)
+  doc.roundedRect(marginX, y, contentWidth, declarationHeight, 1.5, 1.5, 'FD')
+  doc.setFillColor(247, 249, 252)
+  doc.roundedRect(marginX + 4, y + 4, contentWidth - 8, 14 + declLines.length * 4.2, 1, 1, 'F')
+  doc.setFillColor(19, 41, 75)
+  doc.rect(marginX + 4, y + 4, 1.3, 14 + declLines.length * 4.2, 'F')
+  doc.setFont('Crimson Pro', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(26, 32, 44)
+  doc.text(declLines, marginX + 8, y + 12)
+  const signatureY = y + 25 + declLines.length * 4.2
+  const signatureWidth = (contentWidth - 47) / 2
+  const firstSignatureX = marginX + 4
+  const secondSignatureX = firstSignatureX + signatureWidth + 8
+  const stampX = marginX + contentWidth - 29
+  ;[firstSignatureX, secondSignatureX].forEach((signatureX) => {
+    doc.setDrawColor(74, 85, 104)
+    doc.line(signatureX, signatureY + 7, signatureX + signatureWidth, signatureY + 7)
+  })
+  doc.setFont('Commissioner', 'normal')
+  doc.setFontSize(6.5)
+  doc.setTextColor(74, 85, 104)
+  doc.text('Applicant Signature', firstSignatureX, signatureY + 11)
+  doc.text('Date: _____________', firstSignatureX + signatureWidth - 26, signatureY + 11)
+  doc.text('Admissions Officer', secondSignatureX, signatureY + 11)
+  doc.text('Date: _____________', secondSignatureX + signatureWidth - 26, signatureY + 11)
+  doc.setDrawColor(184, 196, 212)
+  doc.setLineDashPattern([1, 1], 0)
+  doc.roundedRect(stampX, y + 20, 25, 19, 1, 1, 'S')
+  doc.setLineDashPattern([], 0)
+  doc.setFont('Commissioner', 'bold')
+  doc.setFontSize(5.5)
+  doc.setTextColor(113, 128, 150)
+  doc.text(['OFFICIAL', 'ADMISSIONS', 'STAMP'], stampX + 12.5, y + 27, { align: 'center' })
+  y += declarationHeight + 4
+  doc.setFillColor(247, 249, 252)
+  doc.setDrawColor(220, 227, 236)
+  doc.roundedRect(marginX, y, contentWidth, 10, 1, 1, 'FD')
+  doc.setFont('Commissioner', 'normal')
+  doc.setFontSize(6.5)
+  doc.setTextColor(74, 85, 104)
+  doc.text(`Registry Record: Permanently archived under Reference ${reference}`, marginX + 3, y + 6)
+  doc.setTextColor(19, 41, 75)
+  doc.text(`Office of Admissions · ${instName}`, pageWidth - marginX - 3, y + 6, { align: 'right' })
+  y += 10
 
   // Page footer on every page
   const pageCount = doc.getNumberOfPages()
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i)
-    doc.setDrawColor(226, 232, 240)
+    doc.setDrawColor(220, 227, 236)
     doc.line(marginX, pageHeight - 14, pageWidth - marginX, pageHeight - 14)
-    doc.setFont('times', 'normal')
-    doc.setFontSize(8)
-    doc.setTextColor(100, 116, 139)
-    doc.text(`${instName} · Official Application Form (${application.id})`, marginX, pageHeight - 9)
-    doc.text(`Page ${i} of ${pageCount}`, pageWidth - marginX - 18, pageHeight - 9)
+    doc.setFont('Commissioner', 'normal')
+    doc.setFontSize(6.5)
+    doc.setTextColor(113, 128, 150)
+    doc.text(`${instName} · Official Application Summary (${reference})`, marginX, pageHeight - 9)
+    doc.setFont('Source Code Pro', 'semibold')
+    doc.setTextColor(19, 41, 75)
+    doc.text(`Page ${i} of ${pageCount}`, pageWidth - marginX, pageHeight - 9, { align: 'right' })
   }
 
-  doc.save(`Application-Form-${application.id}.pdf`)
+  return doc
+}
+
+function printApplicationSummaryPdf(pdf: jsPDF, applicantName: string) {
+  const fileUrl = URL.createObjectURL(pdf.output('blob'))
+  const frame = document.createElement('iframe')
+  frame.title = `Print application summary for ${applicantName}`
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0'
+  frame.addEventListener('load', () => {
+    window.setTimeout(() => {
+      frame.contentWindow?.focus()
+      frame.contentWindow?.print()
+    }, 250)
+  }, { once: true })
+  frame.src = fileUrl
+  document.body.appendChild(frame)
+  window.setTimeout(() => {
+    frame.remove()
+    URL.revokeObjectURL(fileUrl)
+  }, 120_000)
 }
 
 export function AdmissionsOverview() {
@@ -1186,9 +1501,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }
   }
 
-  const downloadStaffApplicationPdf = async (application: Application) => {
+  const prepareStaffApplicationPdf = async (application: Application, recordDownload = true) => {
     let latest = application
-    if (application.recordId) {
+    if (recordDownload && application.recordId) {
       try {
         const refreshed = await admissionsApi.recordStaffFormDownload(application.recordId)
         latest = acceptServerApplication(refreshed, false)
@@ -1197,13 +1512,32 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       }
     }
     const inst = await admissionsApi.currentInstitution().catch(() => null)
-    generateApplicationFormPdf(latest, inst ? {
+    return { latest, pdf: await generateApplicationFormPdf(latest, inst ? {
       name: inst.name,
       address: inst.address ?? undefined,
       email: inst.email ?? undefined,
       phone: inst.phone ?? undefined,
-    } : null)
-    toast.success(`Application form PDF downloaded for ${latest.id}.`)
+    } : null) }
+  }
+
+  const downloadStaffApplicationPdf = async (application: Application) => {
+    try {
+      const { latest, pdf } = await prepareStaffApplicationPdf(application)
+      pdf.save(applicationSummaryFileName(latest.id))
+      toast.success(`Official application summary downloaded for ${maskDatabaseId(latest.id)}.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The application summary PDF could not be generated.')
+    }
+  }
+
+  const printStaffApplicationPdf = async (application: Application) => {
+    try {
+      const { latest, pdf } = await prepareStaffApplicationPdf(application, false)
+      printApplicationSummaryPdf(pdf, latest.name)
+      toast.success('Opening the application summary print dialog.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The application summary could not be prepared for printing.')
+    }
   }
 
   const runBulkReview = async () => {
@@ -1357,7 +1691,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             { label: 'View details', icon: Eye, onClick: () => setSelected(app) },
             ...(path === '/admissions/applicant-review' ? [{ label: 'Review application', icon: ClipboardCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
             { label: 'Edit application', icon: Pencil, tone: 'info' as const, onClick: () => { setEditDrawerOpen(app); setSelected(null); } },
-            { label: 'Download Form PDF', icon: Download, onClick: () => void downloadStaffApplicationPdf(app) },
+            { label: 'Print Application Summary', icon: Printer, onClick: () => void printStaffApplicationPdf(app) },
+            { label: 'Download Summary PDF', icon: Download, onClick: () => void downloadStaffApplicationPdf(app) },
           ]} /></td>
         </tr>}) : <TableEmptyRow colSpan={9} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
           description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
@@ -1370,7 +1705,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
-    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} onClearanceChange={(updated) => setSelected(updated)} />}
+    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onPrintSummary={() => void printStaffApplicationPdf(selected)} onDownloadSummary={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} onClearanceChange={(updated) => setSelected(updated)} />}
     {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={handleEditSave} />}
     {importModalOpen && (
       <AdmissionsImportModal
@@ -2185,10 +2520,10 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       setProfileSubmitting(false)
     }
   }
-  const downloadApplicantApplicationPdf = async () => {
+  const prepareApplicantApplicationPdf = async (recordDownload = true) => {
     if (!tracked) return
     let latest = tracked
-    if (accessToken) {
+    if (recordDownload && accessToken) {
       try {
         const refreshed = await admissionsApi.recordApplicantFormDownload(tracked.id, accessToken)
         latest = applicationFromApi(refreshed)
@@ -2198,13 +2533,35 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       }
     }
     const inst = await admissionsApi.currentInstitution().catch(() => null)
-    generateApplicationFormPdf(latest, inst ? {
+    return {
+      latest,
+      pdf: await generateApplicationFormPdf(latest, inst ? {
       name: inst.name,
       address: inst.address ?? undefined,
       email: inst.email ?? undefined,
       phone: inst.phone ?? undefined,
-    } : null)
-    toast.success('Application form PDF downloaded.')
+      } : null),
+    }
+  }
+  const downloadApplicantApplicationPdf = async () => {
+    try {
+      const prepared = await prepareApplicantApplicationPdf()
+      if (!prepared) return
+      prepared.pdf.save(applicationSummaryFileName(prepared.latest.id))
+      toast.success('Official application summary downloaded.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The application summary PDF could not be generated.')
+    }
+  }
+  const printApplicantApplicationPdf = async () => {
+    try {
+      const prepared = await prepareApplicantApplicationPdf(false)
+      if (!prepared) return
+      printApplicationSummaryPdf(prepared.pdf, prepared.latest.name)
+      toast.success('Opening the application summary print dialog.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The application summary could not be prepared for printing.')
+    }
   }
   const requiredTrackedDocuments = tracked?.documents.filter((document) => document.required) ?? []
   const uploadedRequiredDocuments = requiredTrackedDocuments.filter((document) => document.status === 'Received' || document.status === 'Verified').length
@@ -2216,7 +2573,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label className="admissions-track-token-field">Applicant access token (needed to upload or replace documents)<input value={trackToken} onChange={(event) => setTrackToken(event.target.value)} placeholder="Paste your private access token" /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
-      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div className="online-track-result-ref"><small>APPLICATION REFERENCE</small><strong>{maskDatabaseId(tracked.id)}</strong></div><div className="online-track-result-actions"><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge><div className="online-download-group"><span className="online-download-caption">Download PDF</span><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()} aria-label="Download application form PDF"><Download size={13} /></Button></div></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div className="online-track-result-ref"><small>APPLICATION REFERENCE</small><strong>{maskDatabaseId(tracked.id)}</strong></div><div className="online-track-result-actions"><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge><div className="online-download-group"><span className="online-download-caption">Official Summary</span><div className="online-summary-actions"><Button type="button" variant="outline" size="sm" onClick={() => void printApplicantApplicationPdf()} aria-label="Print application summary"><Printer size={13} /></Button><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()} aria-label="Download application summary PDF"><Download size={13} /></Button></div></div></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {(() => {
           const stages = ['Pending payment', 'Submitted', 'Screening', 'Faculty review', 'Approved', 'Offer issued', 'Accepted', 'Enrolled']
           const idx = stages.indexOf(tracked.stage)
@@ -2700,11 +3057,12 @@ function ApplicationField({ label, icon: Icon, children, className = '', optiona
   </label>
 }
 
-function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onMatriculate, onClearanceChange }: {
+function ApplicationActionDialog({ application, path, onClose, onPrintSummary, onDownloadSummary, onStageChange, onMatriculate, onClearanceChange }: {
   application: Application
   path: string
   onClose: () => void
-  onDownloadFormPdf: () => void
+  onPrintSummary: () => void
+  onDownloadSummary: () => void
   onStageChange: (stage: ApplicationStage, history: string, choiceId?: string, expiresOn?: string) => void
   onMatriculate: () => void
   onClearanceChange: (updated: Application) => void
@@ -2837,7 +3195,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return <>
-  <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${maskDatabaseId(application.id)} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} /><span className="button-label">Download Form PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
+  <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${maskDatabaseId(application.id)} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onPrintSummary}><Printer size={14} /><span className="button-label">Print Summary</span></Button><Button type="button" variant="outline" onClick={onDownloadSummary}><Download size={14} /><span className="button-label">Download PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
       <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section className="application-details-hero">

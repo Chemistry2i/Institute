@@ -23239,7 +23239,7 @@ button.settings-role-row {
   display: block;
 }
 
-/* Push tracking actions (badge + download) to the extreme right; download icon sits rightmost. */
+/* Keep application status and summary print/download actions grouped at the right. */
 .online-track-result-head {
   display: flex;
   align-items: center;
@@ -23260,6 +23260,12 @@ button.settings-role-row {
   flex-direction: column;
   align-items: center;
   gap: 2px;
+}
+
+.online-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 /* Access token field is always hidden (auto-populated; normal users don't need it). */
