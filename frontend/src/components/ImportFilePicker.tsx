@@ -1,6 +1,7 @@
 import { FileSpreadsheet, UploadCloud, X } from 'lucide-react'
 import type { DragEvent } from 'react'
 import { Button, Card } from './ui'
+import { useModalImportProgress } from './ModuleWorkspace'
 import './ImportFilePicker.css'
 
 export type ImportProgress = {
@@ -35,7 +36,8 @@ export function ImportProgressIndicator({ progress }: { progress: ImportProgress
     <div className="import-progress-heading"><span>{progress.label}</span><strong>{percentage}%</strong></div>
     <div className="import-progress-track" role="progressbar" aria-label={progress.label}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
-      <span style={{ width: `${percentage}%` }} />
+      <span className={percentage === 0 ? 'is-indeterminate' : undefined}
+        style={{ width: percentage === 0 ? '36%' : `${percentage}%` }} />
     </div>
     {progress.detail && <small>{progress.detail}</small>}
   </div>
@@ -62,6 +64,7 @@ export function ImportFilePicker({
   progress?: ImportProgress | null
   disabled?: boolean
 }) {
+  useModalImportProgress(progress ? { ...progress, fileName: file?.name } : null)
   const acceptedFormats = [...new Set(accept.split(',').map((item) => {
     const format = item.trim().replace(/^\./, '').replace('text/', '').replace('application/', '').toUpperCase()
     return format === 'PLAIN' ? 'TXT' : format

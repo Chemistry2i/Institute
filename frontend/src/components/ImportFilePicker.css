@@ -169,6 +169,8 @@
 }
 
 .import-progress-track > span {
+  position: relative;
+  overflow: hidden;
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -176,8 +178,110 @@
   transition: width 180ms ease;
 }
 
+.import-progress-track > span::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent);
+  animation: import-progress-shimmer 1.4s linear infinite;
+}
+
+.import-progress-track > span.is-indeterminate {
+  animation: import-progress-indeterminate 1.3s ease-in-out infinite alternate;
+}
+
 .import-progress > small {
   color: #75879a;
+}
+
+.import-background-progress {
+  position: fixed;
+  z-index: 2100;
+  right: 24px;
+  bottom: 24px;
+  display: grid;
+  width: min(390px, calc(100vw - 32px));
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #d6e2eb;
+  border-radius: 16px;
+  background: #fff;
+  color: #183a55;
+  box-shadow: 0 18px 48px rgb(15 42 66 / 20%);
+  animation: import-background-appear 180ms ease-out both;
+}
+
+.import-background-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-background-progress-heading > div {
+  display: grid;
+  gap: 3px;
+}
+
+.import-background-progress-heading .eyebrow {
+  color: #16856b;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.import-background-progress-heading strong {
+  font-size: 14px;
+}
+
+.import-background-progress-heading button,
+.modal-minimize {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: #456276;
+  background: #edf3f7;
+  cursor: pointer;
+}
+
+.import-background-progress-heading button:hover,
+.modal-minimize:hover {
+  color: #155e75;
+  background: #e0edf1;
+}
+
+.import-background-progress > small {
+  color: #627487;
+  font-size: 12px;
+}
+
+@keyframes import-progress-shimmer {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+@keyframes import-progress-indeterminate {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(280%); }
+}
+
+@keyframes import-background-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-progress-track > span,
+  .import-progress-track > span::after,
+  .import-background-progress {
+    animation: none;
+    transition: none;
+  }
 }
 
 @media (max-width: 620px) {
@@ -192,5 +296,11 @@
 
   .import-dropzone {
     min-height: 176px;
+  }
+
+  .import-background-progress {
+    right: 12px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
   }
 }
